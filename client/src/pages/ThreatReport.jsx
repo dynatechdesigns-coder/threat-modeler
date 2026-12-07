@@ -74,6 +74,28 @@ function ExpandableBlock({ children, clamp }) {
   );
 }
 
+// Render the common report Markdown subset as React text nodes, never raw HTML.
+function ReportMarkdown({ value }) {
+  const inline = (text) => text.split(/(\*\*[^*\n]+\*\*|`[^`\n]+`)/g).map((part, i) => {
+    if (part.startsWith('**') && part.endsWith('**') && part.length > 4)
+      return <strong key={i} className="font-semibold text-slate-200">{part.slice(2, -2)}</strong>;
+    if (part.startsWith('`') && part.endsWith('`') && part.length > 2)
+      return <code key={i} className="break-all rounded bg-slate-800 px-1 font-mono text-xs">{part.slice(1, -1)}</code>;
+    return part;
+  });
+  return (
+    <div className="min-w-0 space-y-2 break-words text-slate-300 [overflow-wrap:anywhere]">
+      {String(value ?? '').split(/\r?\n/).map((line, i) => {
+        const heading = /^#{1,6}\s+(.+)$/.exec(line);
+        const bullet = /^\s*[-*+]\s+(.+)$/.exec(line);
+        if (heading) return <p key={i} className="font-semibold text-slate-100">{inline(heading[1])}</p>;
+        if (bullet) return <p key={i} className="pl-3">• {inline(bullet[1])}</p>;
+        return line.trim() ? <p key={i}>{inline(line)}</p> : null;
+      })}
+    </div>
+  );
+}
+
 function FindingCard({ finding, reportId, showRemediate, canRescan, open, onToggle }) {
   const fix = useMemo(() => suggestFix(finding), [finding]);
 
@@ -110,7 +132,7 @@ function FindingCard({ finding, reportId, showRemediate, canRescan, open, onTogg
           <div>
             <p className="mb-1 text-xs font-semibold uppercase text-slate-500">Description</p>
             <ExpandableBlock clamp={(finding.description?.length || 0) > 350}>
-              <p className="break-words text-slate-300">{finding.description}</p>
+              <ReportMarkdown value={finding.description} />
             </ExpandableBlock>
           </div>
           {finding.snippet && (
@@ -125,7 +147,7 @@ function FindingCard({ finding, reportId, showRemediate, canRescan, open, onTogg
           )}
           <div>
             <p className="mb-1 text-xs font-semibold uppercase text-slate-500">Recommendation</p>
-            <p className="text-slate-300">{finding.recommendation}</p>
+            <ReportMarkdown value={finding.recommendation} />
           </div>
           {showRemediate && <RemediationPanel reportId={reportId} finding={finding} canRescan={canRescan} />}
           {fix && <FixBlock fix={fix} />}
