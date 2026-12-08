@@ -8,11 +8,38 @@ const langOf = (file = "") => {
     return "js";
   if (ext === "py") return "py";
   if (ext === "php") return "php";
+  if (["c", "cc", "cpp", "cxx", "h", "hpp"].includes(ext)) return "c";
   return "other";
 };
 
 // Each entry: test (on title, category or cwe) -> per-language { bad, good } plus a short note.
 const FIXES = [
+  // QNX Guardian: these are review examples, not drop-in patches.
+  // Match exact QNX rule titles so generic injection guidance does not override them.
+  {
+    test: /^Potentially unsafe shell execution in C\/C\+\+(?:\s|$)/i,
+    note: "QNX/POSIX: system() and popen() invoke a shell. Prefer a fixed executable and a separate argv array (e.g. posix_spawn), validate inputs, and handle the returned status. Check executable paths and environment in the target image. This is an illustrative pattern, not an automatic patch.",
+    c: {
+      bad: 'char command[256];\nsnprintf(command, sizeof command, "tool %s", user_input);\nsystem(command);',
+      good: '#include <spawn.h>\n#include <sys/types.h>\nextern char **environ;\n\n/* trusted_tool is an explicit executable path, not user input. */\npid_t pid;\nchar *const argv[] = { "trusted_tool", validated_arg, NULL };\nint err = posix_spawn(&pid, "/path/to/trusted_tool", NULL, NULL, argv, environ);\n/* Check err; waitpid(pid, ...) if appropriate. */',
+    },
+  },
+  {
+    test: /^Privileged hardware I\/O access requested(?:\s|$)/i,
+    note: "QNX 8.0: _NTO_TCTL_IO enables privileged I/O instructions for a thread. Remove the request unless direct hardware access is justified. If necessary, isolate it to a dedicated trusted component, restrict its abilities, and keep untrusted-input processing elsewhere. This is a manual architecture review, not a one-line replacement.",
+    c: {
+      bad: '/* A general request-handling thread */\nThreadCtl(_NTO_TCTL_IO, 0);',
+      good: '/* General request-handling threads should not request I/O privilege. */\n/* If hardware access is required, move it to a narrowly scoped, trusted\n   hardware service and review its QNX security policy and permissions. */',
+    },
+  },
+  {
+    test: /^Broad ability-management privilege granted(?:\s|$)/i,
+    note: "QNX 8.0: PROCMGR_AID_ABLE_PRIV permits managing further process abilities. Do not grant it by default. Remove the allowance where unnecessary and explicitly review any required grants under the target's QNX security policy. Avoid substituting an unverified blanket ability configuration.",
+    c: {
+      bad: 'procmgr_ability(0,\n    PROCMGR_AOP_ALLOW | PROCMGR_AID_ABLE_PRIV,\n    PROCMGR_AID_EOL);',
+      good: '/* Do not request PROCMGR_AID_ABLE_PRIV in ordinary components. */\n/* If a trusted service must manage abilities, grant only what that\n   service actually needs, review the policy and test on QNX 8.0. */',
+    },
+  },
   {
     test: /Workflow runs untrusted pull request code|Workflow script built from untrusted/i,
     note: "Treat anything an outsider can type (titles, branch names, pull request code) as data, never as part of a script.",
