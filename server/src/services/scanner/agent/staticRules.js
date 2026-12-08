@@ -1,5 +1,6 @@
 import { isEnvFile, TEST_PATH } from './fileLoader.js';
 import { INFRA_RULES, infraKind } from './infraRules.js';
+import { QNX_RULES } from './qnxRules.js';
 
 export { TEST_PATH };
 
@@ -767,6 +768,7 @@ const RULES = [
     recommendation: 'Skip "__proto__", "constructor" and "prototype" keys when merging, or use Object.create(null) targets and a maintained merge library.',
   },
   ...INFRA_RULES,
+  ...QNX_RULES,
 ];
 
 const isComment = (t) => t.startsWith('//') || t.startsWith('#') || t.startsWith('/*') || t.startsWith('*') || t.startsWith('<!--');
