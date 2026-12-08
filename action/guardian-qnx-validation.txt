@@ -1,0 +1,27 @@
+DynaTech Guardian - QNX SDP 8.0 Validation
+Date: 2026-12-08
+
+=== QNX Compiler Targets ===
+cc: targets available in <QNX_SDP_ROOT>/host/win64/x86_64/etc/qcc:
+	12.2.0,gcc_ntoaarch64le
+	12.2.0,gcc_ntoaarch64le_cxx
+	12.2.0,gcc_ntoaarch64le_gpp
+	12.2.0,gcc_ntox86_64	(default)
+	12.2.0,gcc_ntox86_64_cxx
+	12.2.0,gcc_ntox86_64_gpp
+
+=== Original Program ===
+
+guardian-test-qnx:     file format elf64-x86-64
+architecture: i386:x86-64, flags 0x00000150:
+HAS_SYMS, DYNAMIC, D_PAGED
+start address 0x0000000000000650
+
+
+=== Corrected Program ===
+
+guardian-test-fixed-qnx:     file format elf64-x86-64
+architecture: i386:x86-64, flags 0x00000150:
+HAS_SYMS, DYNAMIC, D_PAGED
+start address 0x0000000000000610
+
