@@ -35,6 +35,17 @@ export async function startScan(report, opts = {}) {
   });
 }
 
+/**
+ * AI eligibility for a scan. Quick mode never uses AI (rules, OSV and the
+ * local summary are unaffected); otherwise the plan decides, with anonymous
+ * demo scans defaulting to AI on. Reports created before modes existed carry
+ * no mode and behave exactly as before.
+ */
+export function resolveScanAi(report, owner, planForFn = planFor) {
+  if (report?.mode === 'quick') return false;
+  return owner ? planForFn(owner).ai : true;
+}
+
 export async function executeScan(reportId, { onComplete } = {}) {
   const report = await ScanReport.findById(reportId);
   if (!report) return;
@@ -50,8 +61,9 @@ export async function executeScan(reportId, { onComplete } = {}) {
   try {
     // AI review costs real money, so it belongs to the paid plans.
     // Anonymous judge-demo reports have no owner; they scan with AI on.
+    // Quick mode never uses AI, whatever the plan says.
     const owner = report.user ? await User.findById(report.user) : null;
-    const ai = owner ? planFor(owner).ai : true;
+    const ai = resolveScanAi(report, owner);
     const result = await getScanner().scan({
       ai,
       reportId: String(reportId),

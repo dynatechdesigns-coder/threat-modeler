@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { ChevronDown, Download, GitCompare, Loader2, RefreshCw, Sparkles } from 'lucide-react';
+import { ChevronDown, Download, GitCompare, Loader2, RefreshCw, ShieldCheck, Sparkles } from 'lucide-react';
 import { useGetScanQuery, useGetSharedReportQuery, useRescanMutation } from '../features/scans/scansApi.js';
 import ShareControl from '../components/report/ShareControl.jsx';
 import RemediationPanel from '../components/report/RemediationPanel.jsx';
@@ -288,6 +288,11 @@ export default function ThreatReport({ shared = false }) {
               <Link className="btn-ghost" to={`/compare?b=${report._id}`}>
                 <GitCompare className="h-4 w-4" /> Compare
               </Link>
+              {report.status === 'completed' && (
+                <Link className="btn-ghost" to={`/vault?verify=${report._id}`}>
+                  <ShieldCheck className="h-4 w-4" /> Verify Fix
+                </Link>
+              )}
               <ShareControl report={report} />
             </>
           )}

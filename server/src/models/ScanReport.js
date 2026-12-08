@@ -14,6 +14,7 @@ const fileSchema = new mongoose.Schema(
 const findingSchema = new mongoose.Schema(
   {
     title: { type: String, required: true },
+    ruleId: { type: String, default: '' }, // stable rule identity for scan comparison (missing on older reports and non-rule findings)
     severity: { type: String, enum: ['critical', 'high', 'medium', 'low'], required: true },
     category: { type: String, default: 'General' },
     description: { type: String, default: '' },
@@ -76,6 +77,12 @@ const scanReportSchema = new mongoose.Schema(
       role: { type: String, enum: ['baseline', 'pr'] }, // CI only: a scan of the main branch, or of a change under review
       sha: String,
     },
+    baseline: { type: mongoose.Schema.Types.ObjectId, ref: 'ScanReport', index: true, default: undefined }, // verify-fix: the earlier completed report this scan re-tests
+    mode: {
+      type: String,
+      enum: ['quick', 'deep'],
+      default: 'deep',
+    }, // scan depth requested at upload (missing = deep: legacy behavior)
     shareToken: { type: String, unique: true, sparse: true }, // set while a read-only public link is switched on
     // TTL for ownerless judge-demo reports (authenticated reports leave this
     // unset, so they never expire). Set at creation; MongoDB deletes the

@@ -1,7 +1,7 @@
 import { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { FileCode2, Github, Loader2, Trash2 } from 'lucide-react';
-import { useScanGithubMutation, useTriggerScanMutation, useUploadFilesMutation } from '../features/scans/scansApi.js';
+import { useGetScanQuery, useScanGithubMutation, useTriggerScanMutation, useUploadFilesMutation } from '../features/scans/scansApi.js';
 import { getErrorMessage } from '../lib/errors.js';
 import { formatBytes } from '../lib/format.js';
 import FileDropzone from '../components/scan/FileDropzone.jsx';
@@ -25,6 +25,29 @@ export default function CodeVault() {
   const [error, setError] = useState('');
   const busy = uploading || triggering || fetchingRepo;
 
+  // Verification mode: ?verify=<baseline report id> links the next upload to that report.
+  const [searchParams, setSearchParams] = useSearchParams();
+  const verifyId = (searchParams.get('verify') || '').trim();
+  const verifyMode = verifyId.length > 0;
+  // Verification scans default to fast deterministic checks; normal uploads retain Deep as their default.
+  const [scanMode, setScanMode] = useState(verifyMode ? 'quick' : 'deep');
+  const {
+    data: baseline,
+    error: baselineFetchError,
+    isLoading: baselineLoading,
+  } = useGetScanQuery(verifyId, { skip: !verifyMode });
+  const baselineInvalidReason = !verifyMode || baselineLoading
+    ? ''
+    : baselineFetchError
+      ? getErrorMessage(baselineFetchError)
+      : !baseline
+        ? 'That report could not be found. It may have been deleted.'
+        : baseline.status !== 'completed'
+          ? 'That report has not finished scanning yet. Wait for it to complete, then verify again.'
+          : '';
+  const baselineInvalid = baselineInvalidReason !== '';
+  const cancelVerify = () => setSearchParams({}, { replace: true });
+
   const addFiles = (list) => {
     setError('');
     const incoming = Array.from(list);
@@ -45,8 +68,12 @@ export default function CodeVault() {
 
   const startScan = async () => {
     setError('');
+    if (baselineInvalid) {
+      setError(baselineInvalidReason);
+      return;
+    }
     try {
-      const report = await uploadFiles({ files, name: name.trim() }).unwrap();
+      const report = await uploadFiles({ files, name: name.trim(), baselineId: verifyMode ? verifyId : undefined, scanMode }).unwrap();
       await triggerScan(report._id).unwrap();
       navigate(`/scans/${report._id}`);
     } catch (err) {
@@ -72,6 +99,33 @@ export default function CodeVault() {
       <p className="mt-1 mb-8 text-sm text-slate-400">
         Upload source code for the agent to analyze. Files are stored securely and never executed.
       </p>
+
+      {verifyMode && (
+        <div className="card mb-6 p-4 sm:p-5">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div className="min-w-0">
+              <h2 className="text-sm font-semibold text-slate-200">Verification mode</h2>
+              {baselineLoading ? (
+                <p className="mt-1 text-xs text-slate-400">Loading baseline report…</p>
+              ) : baselineInvalid ? (
+                <p className="mt-1 text-xs text-red-400">{baselineInvalidReason}</p>
+              ) : (
+                <>
+                  <p className="mt-1 text-xs text-slate-400">
+                    Verify fixes against: <span className="text-slate-200">{baseline.name}</span>
+                  </p>
+                  <p className="mt-1 text-xs text-slate-500">
+                    Upload the fixed files below. The new scan will be linked to this report for comparison.
+                  </p>
+                </>
+              )}
+            </div>
+            <button className="btn-ghost shrink-0" onClick={cancelVerify} disabled={busy}>
+              Cancel verification
+            </button>
+          </div>
+        </div>
+      )}
 
       <form onSubmit={startRepoScan} className="card mb-6 p-4 sm:p-5">
         <h2 className="flex items-center gap-2 text-sm font-semibold text-slate-200">
@@ -164,6 +218,26 @@ export default function CodeVault() {
               </li>
             ))}
           </ul>
+          <fieldset className="border-t border-slate-800 px-5 py-4" disabled={busy}>
+            <legend className="sr-only">Scan mode</legend>
+            <p className="mb-3 text-sm font-semibold text-slate-200">Scan mode</p>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <label className={`flex cursor-pointer items-start gap-3 rounded-lg border p-3 transition-colors ${scanMode === 'quick' ? 'border-cyan-500 bg-cyan-500/10' : 'border-slate-700 hover:border-slate-500'}`}>
+                <input type="radio" name="scanMode" value="quick" checked={scanMode === 'quick'} onChange={() => setScanMode('quick')} className="mt-1 accent-cyan-400" />
+                <span>
+                  <span className="block text-sm font-medium text-slate-100">Quick Scan</span>
+                  <span className="mt-1 block text-xs text-slate-400">Static security rules and dependency checks. No AI requests. Recommended for Fix &amp; Verify.</span>
+                </span>
+              </label>
+              <label className={`flex cursor-pointer items-start gap-3 rounded-lg border p-3 transition-colors ${scanMode === 'deep' ? 'border-cyan-500 bg-cyan-500/10' : 'border-slate-700 hover:border-slate-500'}`}>
+                <input type="radio" name="scanMode" value="deep" checked={scanMode === 'deep'} onChange={() => setScanMode('deep')} className="mt-1 accent-cyan-400" />
+                <span>
+                  <span className="block text-sm font-medium text-slate-100">Deep AI Scan</span>
+                  <span className="mt-1 block text-xs text-slate-400">Static rules and dependency checks, plus AI review when your plan allows it.</span>
+                </span>
+              </label>
+            </div>
+          </fieldset>
           <div className="flex flex-col gap-3 border-t border-slate-800 p-5 sm:flex-row">
             <input
               className="input"
@@ -172,7 +246,11 @@ export default function CodeVault() {
               onChange={(e) => setName(e.target.value)}
               disabled={busy}
             />
-            <button className="btn-primary shrink-0" onClick={startScan} disabled={busy}>
+            <button
+              className="btn-primary shrink-0"
+              onClick={startScan}
+              disabled={busy || (verifyMode && (baselineLoading || baselineInvalid))}
+            >
               {busy && <Loader2 className="h-4 w-4 animate-spin" />}
               {uploading ? 'Uploading...' : triggering ? 'Starting scan...' : 'Upload and start scan'}
             </button>

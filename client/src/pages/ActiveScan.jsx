@@ -71,11 +71,13 @@ export default function ActiveScan() {
   const [executionSource, setExecutionSource] = useState(null);
   const [saveError, setSaveError] = useState('');
   const status = report?.status;
+  // Verification scans carry the baseline they re-test; completed ones land on the comparison.
+  const baselineId = report?.baseline ? String(report.baseline) : '';
 
   useEffect(() => {
     if (status !== 'completed') return undefined;
-    navigate(`/reports/${id}`, { replace: true });
-  }, [status, id, navigate]);
+    navigate(baselineId ? `/compare?a=${baselineId}&b=${id}` : `/reports/${id}`, { replace: true });
+  }, [status, id, navigate, baselineId]);
 
   const startHybridScan = async () => {
     if (isScanning || !report) return;
@@ -124,7 +126,7 @@ export default function ActiveScan() {
       await saveScanResult({ scanId: id, token, body: { resultData: matrixText, status: 'completed' } });
       log('[DONE] Threat matrix saved.');
       
-      navigate(`/reports/${id}`, { replace: true });
+      navigate(baselineId ? `/compare?a=${baselineId}&b=${id}` : `/reports/${id}`, { replace: true });
       
     } catch (err) {
       const message = getErrorMessage(err);

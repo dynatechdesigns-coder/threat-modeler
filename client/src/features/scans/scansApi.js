@@ -22,11 +22,14 @@ export const scansApi = apiSlice.injectEndpoints({
     }),
 
     // POST /uploads (multipart). Creates a report with status "uploaded".
+    // baselineId links verification scans to their baseline; scanMode controls AI depth.
     uploadFiles: builder.mutation({
-      query: ({ files, name }) => {
+      query: ({ files, name, baselineId, scanMode = 'deep' }) => {
         const body = new FormData();
         files.forEach((file) => body.append('files', file));
         if (name) body.append('name', name);
+        if (baselineId) body.append('baselineId', baselineId);
+        body.append('scanMode', scanMode);
         return { url: '/uploads', method: 'POST', body };
       },
       transformResponse: (res) => res.report,
