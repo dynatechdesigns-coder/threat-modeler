@@ -8,7 +8,7 @@ const IGNORED_DIRS = new Set([
 const CODE_EXTENSIONS = new Set([
   'js', 'jsx', 'mjs', 'cjs', 'ts', 'tsx', 'vue', 'svelte', 'py', 'php', 'rb', 'go', 'java', 'kt', 'cs',
   'rs', 'swift', 'c', 'cpp', 'h', 'hpp', 'sh', 'bash', 'sql', 'yml', 'yaml', 'toml', 'ini', 'conf',
-  'xml', 'html', 'tf', 'gradle', 'properties', 'ejs', 'hbs',
+  'xml', 'html', 'tf', 'gradle', 'properties', 'ejs', 'hbs', 'secpol',
 ]);
 const SPECIAL_FILES = new Set(['dockerfile', '.npmrc', '.htaccess']);
 const MANIFESTS = new Set(['package.json', 'package-lock.json']);

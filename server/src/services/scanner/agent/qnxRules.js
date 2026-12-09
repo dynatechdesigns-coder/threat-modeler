@@ -250,4 +250,71 @@ export const QNX_RULES = [
     recommendation:
       'Apply least privilege: grant ABLE_PRIV only to trusted components that must manage abilities, prefer narrower abilities elsewhere, and review the grant against your QNX security policies.',
   },
+  {
+    id: 'qnx-threadctl-io-priv',
+    title: 'Elevated hardware I/O privilege requested',
+    severity: 'medium',
+    category: 'Privilege Management',
+    cwe: 'CWE-250',
+    exts: C_LIKE,
+    // Same call shape as qnx-threadctl-io, but _NTO_TCTL_IO_PRIV needs
+    // ability level 1 (QNX 8.0 ThreadCtl docs): strictly more privileged
+    // than _NTO_TCTL_IO, so it is flagged by its own rule. The \b after
+    // IO in the other rule cannot match IO_PRIV, and this pattern cannot
+    // match plain _NTO_TCTL_IO, so the two never double-report. The
+    // multiline/comment/string handling mirrors qnx-threadctl-io exactly.
+    re: /(?<![\w$.])ThreadCtl\b/,
+    when: (line, ctx, m) => {
+      const lines = Array.isArray(ctx?.lines) ? ctx.lines : [];
+      const start = Number.isInteger(ctx?.i) ? ctx.i : 0;
+      const scanner = createCodeScanner();
+      for (let k = 0; k < start; k++) scanner.feed(lines[k] ?? '', true);
+      scanner.feed(line.slice(0, m.index));
+      if (scanner.atCommentOrString()) return false;
+      let text = scanner.feed(line.slice(m.index + m[0].length));
+      let added = 0;
+      for (let k = start + 1; k < lines.length && added < 3 && k < start + 7; k++) {
+        const raw = lines[k] ?? '';
+        if (raw.trim() === '') continue;
+        const c = scanner.feed(raw, true);
+        if (c.trim() === '') continue;
+        added++;
+        text += '\n' + c;
+        if (/[();]/.test(c)) break;
+      }
+      return /^[^();]*\(\s*_NTO_TCTL_IO_PRIV\b/.test(text);
+    },
+    description:
+      'ThreadCtl() with the _NTO_TCTL_IO_PRIV command requests elevated (level 1) I/O privilege for the calling thread. A thread holding elevated I/O privilege is a more valuable target: if the process is compromised, an attacker inherits direct hardware access at the higher privilege level. This is flagged as a potential security concern for review, not a confirmed vulnerability.',
+    recommendation:
+      'Apply least privilege: prefer _NTO_TCTL_IO (level 0) where it suffices, request level 1 only where the hardware truly needs it, keep it in a small dedicated trusted component, and never request it in processes that also handle untrusted input.',
+  },
+  {
+    id: 'qnx-interrupt-attach',
+    title: 'Hardware interrupt handler attached',
+    severity: 'medium',
+    category: 'Privilege Management',
+    cwe: 'CWE-250',
+    exts: C_LIKE,
+    // InterruptAttach() / InterruptAttachEvent() / InterruptAttachThread()
+    // attach an ISR, event, or thread to a hardware interrupt. Per the QNX
+    // docs this needs I/O privileges plus the PROCMGR_AID_INTERRUPT ability
+    // (InterruptAttachThread is the preferred call), so every call site is
+    // privilege-relevant. Comment/string-aware via the shared scanner state,
+    // like the other ThreadCtl rule; the call itself is the finding
+    // (no argument checks).
+    re: /(?<![\w$.])InterruptAttach(Event|Thread)?\s*\(/,
+    when: (line, ctx, m) => {
+      const lines = Array.isArray(ctx?.lines) ? ctx.lines : [];
+      const start = Number.isInteger(ctx?.i) ? ctx.i : 0;
+      const scanner = createCodeScanner();
+      for (let k = 0; k < start; k++) scanner.feed(lines[k] ?? '', true);
+      scanner.feed(line.slice(0, m.index));
+      return !scanner.atCommentOrString();
+    },
+    description:
+      'InterruptAttach() attaches code to a hardware interrupt, which requires I/O privileges and the PROCMGR_AID_INTERRUPT ability. Interrupt handlers run in a privileged context, so a flaw here can compromise the whole system. This is flagged as a potential privilege-management concern for review, not a confirmed vulnerability.',
+    recommendation:
+      'Keep interrupt handlers minimal (signal an event, do the work in a thread), attach only interrupts the driver owns, and review the attaching process and its QNX security policy for least privilege.',
+  },
 ];

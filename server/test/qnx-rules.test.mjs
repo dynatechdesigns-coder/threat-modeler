@@ -227,3 +227,71 @@ test('ability calls in comments, strings, or other languages are not flagged', (
   assert.deepEqual(abIds('a.c', 'log("procmgr_ability(PROCMGR_AOP_ALLOW, PROCMGR_AID_ABLE_PRIV)");'), []);
   assert.deepEqual(abIds('a.js', 'procmgr_ability(0, PROCMGR_AOP_ALLOW, PROCMGR_AID_ABLE_PRIV, NULL);'), []);
 });
+
+test('demo fixture guardian-ability.c triggers exactly one ability finding', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const code = await readFile(new URL('../../action/guardian-ability.c', import.meta.url), 'utf8');
+  const findings = abIds('guardian-ability.c', code);
+  assert.equal(findings.length, 1);
+});
+
+test('demo fixture guardian-ability-fixed.c triggers no ability finding', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const code = await readFile(new URL('../../action/guardian-ability-fixed.c', import.meta.url), 'utf8');
+  assert.deepEqual(abIds('guardian-ability-fixed.c', code), []);
+});
+
+const privIds = (path, code) => runStaticRules([src(path, code)]).map((f) => f.ruleId);
+const ioPriv = (path, code) => runStaticRules([src(path, code)]).filter((f) => f.ruleId === 'qnx-threadctl-io-priv');
+const irqIds = (path, code) => runStaticRules([src(path, code)]).filter((f) => f.ruleId === 'qnx-interrupt-attach');
+
+test('ThreadCtl(_NTO_TCTL_IO_PRIV) is flagged by its own rule', () => {
+  const findings = ioPriv('drv.c', '#include <sys/neutrino.h>\nint init() {\n  ThreadCtl(_NTO_TCTL_IO_PRIV, 0);\n  return 0;\n}');
+  assert.equal(findings.length, 1);
+  assert.equal(findings[0].line, 3);
+  assert.equal(findings[0].cwe, 'CWE-250');
+});
+
+test('multiline IO_PRIV calls are flagged once at the call line', () => {
+  const code = ['int init() {', '  ThreadCtl(', '      _NTO_TCTL_IO_PRIV, 0);', '  return 0;', '}'].join('\n');
+  const findings = ioPriv('drv.c', code);
+  assert.equal(findings.length, 1);
+  assert.equal(findings[0].line, 2);
+});
+
+test('level-1 and level-0 I/O privilege never double-report', () => {
+  assert.deepEqual(privIds('a.c', 'ThreadCtl(_NTO_TCTL_IO_PRIV, 0);').filter((id) => id === 'qnx-threadctl-io'), []);
+  assert.deepEqual(ioPriv('a.c', 'ThreadCtl(_NTO_TCTL_IO, 0);'), []);
+});
+
+test('IO_PRIV in comments, strings, or other languages is not flagged', () => {
+  assert.deepEqual(ioPriv('a.c', '// ThreadCtl(_NTO_TCTL_IO_PRIV, 0);'), []);
+  assert.deepEqual(ioPriv('a.c', 'log("ThreadCtl(_NTO_TCTL_IO_PRIV, 0)");'), []);
+  assert.deepEqual(ioPriv('a.js', 'ThreadCtl(_NTO_TCTL_IO_PRIV, 0);'), []);
+});
+
+test('InterruptAttach, InterruptAttachEvent and InterruptAttachThread are flagged', () => {
+  assert.equal(irqIds('drv.c', 'IntrAttachHandler(0);').length, 0);
+  assert.equal(irqIds('drv.c', '#include <sys/neutrino.h>\nint init() {\n  id = InterruptAttach(0, handler, 0, 0, 0);\n  return id;\n}').length, 1);
+  assert.equal(irqIds('drv.c', 'InterruptAttachEvent(0, &event, 0);').length, 1);
+  assert.equal(irqIds('drv.c', 'id = InterruptAttachThread(0, 0);').length, 1);
+});
+
+test('InterruptAttach in comments, strings, or other languages is not flagged', () => {
+  assert.deepEqual(irqIds('a.c', '// InterruptAttach(0, h, 0, 0, 0);'), []);
+  assert.deepEqual(irqIds('a.c', 'log("InterruptAttach(0, h, 0, 0, 0)");'), []);
+  assert.deepEqual(irqIds('a.c', 'my_InterruptAttach(0, h, 0, 0, 0);'), []);
+  assert.deepEqual(irqIds('a.js', 'InterruptAttach(0, h, 0, 0, 0);'), []);
+});
+
+test('demo fixture guardian-privilege.c triggers exactly the two new findings', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const code = await readFile(new URL('../../action/guardian-privilege.c', import.meta.url), 'utf8');
+  assert.deepEqual(privIds('guardian-privilege.c', code).sort(), ['qnx-interrupt-attach', 'qnx-threadctl-io-priv']);
+});
+
+test('demo fixture guardian-privilege-fixed.c triggers no QNX findings', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const code = await readFile(new URL('../../action/guardian-privilege-fixed.c', import.meta.url), 'utf8');
+  assert.deepEqual(privIds('guardian-privilege-fixed.c', code).filter((id) => id.startsWith('qnx-')), []);
+});

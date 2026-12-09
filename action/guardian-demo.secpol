@@ -1,0 +1,22 @@
+# Dynatech Guardian QNX security-policy demo fixture (static-analysis only).
+# Demonstrates three over-broad patterns the Guardian policy auditor flags:
+# an unrestricted namespace attach, an unlocked ability, and an unbounded
+# ability range. The scoped channel rule and bounded mem_phys range below
+# are intentional negatives (no finding). Scanned, never enforced.
+type demo_t;
+type sensor_t;
+
+allow demo_t self:ability {
+    nonroot
+    mem_phys:0x1200000-0x24000000
+    setuid:96-
+    unlock
+};
+
+allow demo_t sensor_t:channel connect;
+
+allow_attach demo_t /dev/sensor sensor_t;
+
+allow_attach demo_t *;
+
+allow_attach demo_t /...;

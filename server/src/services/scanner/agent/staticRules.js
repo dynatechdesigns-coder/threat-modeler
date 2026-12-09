@@ -1,6 +1,7 @@
 import { isEnvFile, TEST_PATH } from './fileLoader.js';
 import { INFRA_RULES, infraKind } from './infraRules.js';
 import { QNX_RULES } from './qnxRules.js';
+import { QNX_SECPOL_RULES } from './qnxSecpol.js';
 
 export { TEST_PATH };
 
@@ -769,6 +770,7 @@ const RULES = [
   },
   ...INFRA_RULES,
   ...QNX_RULES,
+  ...QNX_SECPOL_RULES,
 ];
 
 const isComment = (t) => t.startsWith('//') || t.startsWith('#') || t.startsWith('/*') || t.startsWith('*') || t.startsWith('<!--');

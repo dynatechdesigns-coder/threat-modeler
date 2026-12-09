@@ -1,0 +1,14 @@
+# Fixed version of guardian-demo.secpol: the attach is scoped to the exact
+# device path, ranges are closed, and nothing is unlocked. The auditor
+# reports no findings here. Static-analysis fixture: scanned, never enforced.
+type demo_t;
+type sensor_t;
+
+allow demo_t self:ability {
+    mem_phys:0x1200000-0x24000000
+    setuid:96-99
+};
+
+allow demo_t sensor_t:channel connect;
+
+allow_attach demo_t /dev/sensor sensor_t;

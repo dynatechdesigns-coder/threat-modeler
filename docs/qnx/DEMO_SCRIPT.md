@@ -25,11 +25,21 @@ Quick scan. Land on Compare.
 Show: **2 fixed, 0 new, 0 remaining; risk 8 → 0.** Say: "matched by rule
 identity, so moved lines can't fake a new finding."
 
+## Optional extension — the third rule (+1:00, only if asked)
+
+Do: Code Vault → upload `action/guardian-ability.c` → 1 finding
+(`qnx-ability-priv-grant`, CWE-269: ALLOW + ABLE_PRIV in one specification).
+Then Verify Fix → `action/guardian-ability-fixed.c` → 0 findings (DENY
+wins, only the needed I/O ability allowed).
+Say: "Static-analysis fixtures, not QNX-compiled — the compiled pair stays
+the main demo."
+
 ## 2:30–3:00 — Honest close
 
-Say: "Three QNX rules with 40+ regression tests, Quick/Deep modes, verified
-QNX SDP 8.0 cross-compilation of both fixtures — and the limit: static
-analysis only, no on-target runtime verification yet."
+Say: "Nine QNX checks with 60+ regression tests (5 C rules + 4 policy
+checks), Quick/Deep modes, verified QNX SDP 8.0 cross-compilation of both
+C fixtures — and the limit: static analysis only, no on-target runtime
+verification yet."
 
 ## If something fails live
 

@@ -41,6 +41,54 @@ const FIXES = [
     },
   },
   {
+    test: /^Elevated hardware I\/O privilege requested(?:\s|$)/i,
+    note: "QNX 8.0: _NTO_TCTL_IO_PRIV requests level-1 I/O privilege, strictly more than _NTO_TCTL_IO (level 0). Prefer level 0 where it suffices, isolate level-1 requests to a dedicated trusted component, restrict its abilities, and keep untrusted-input processing elsewhere. This is a manual architecture review, not a one-line replacement.",
+    c: {
+      bad: '/* A general request-handling thread */\nThreadCtl(_NTO_TCTL_IO_PRIV, 0);',
+      good: '/* General request-handling threads should not request elevated I/O privilege. */\n/* If level-1 hardware access is required, move it to a narrowly scoped, trusted\n   hardware service and review its QNX security policy and permissions. */',
+    },
+  },
+  {
+    test: /^Hardware interrupt handler attached(?:\s|$)/i,
+    note: "QNX 8.0: InterruptAttach needs I/O privileges plus PROCMGR_AID_INTERRUPT, and handlers run in a privileged context. Keep handlers minimal (signal an event, do the work in a thread), attach only interrupts the driver owns, and review the process QNX security policy. This is a manual architecture review, not a one-line replacement.",
+    c: {
+      bad: 'id = InterruptAttach(0, isr_handler, NULL, 0, 0);',
+      good: '/* Attach only interrupts this driver owns, keep the handler minimal. */\n/* Do the real work in a normal thread that never requests privilege. */\nint isr_handler(void *area, int id) {\n  return 0; /* signal an event; handle it in the worker thread */\n}',
+    },
+  },
+  {
+    test: /^Security policy attaches a channel to the entire namespace(?:\s|$)/i,
+    note: "QNX 8.0: allow_attach with /... lets the type interpose on any path. Scope the attach to the exact paths the component needs and re-check with secpolgenerate.",
+    any: {
+      bad: 'allow_attach demo_t /...;',
+      good: 'allow_attach demo_t /dev/sensor sensor_t;',
+    },
+  },
+  {
+    test: /^Security policy allows any file type(?:\s|$)/i,
+    note: "QNX 8.0: a * file-type prefix allows any file type, which per the docs defeats the purpose of the rule. Name the exact file type instead.",
+    any: {
+      bad: 'allow_attach devb_t *;',
+      good: 'allow_attach devb_t mount:/;',
+    },
+  },
+  {
+    test: /^Security policy leaves an ability unlocked(?:\s|$)/i,
+    note: "QNX 8.0: an unlocked ability stays unlocked regardless of other rules and never comes from secpolgenerate. Remove unlock and use fixed (or boot-resolved named) ranges instead.",
+    any: {
+      bad: 'allow demo_t self:ability {\n    unlock\n    mem_phys:0x1200000-0x24000000\n};',
+      good: 'allow demo_t self:ability {\n    mem_phys:0x1200000-0x24000000\n};',
+    },
+  },
+  {
+    test: /^Security policy grants an unbounded ability range(?:\s|$)/i,
+    note: "QNX 8.0: a range with no end (for example setuid: 96-) means up to the largest possible value. Close the range to exactly what the component needs.",
+    any: {
+      bad: 'allow demo_t self:ability {\n    setuid:96-\n};',
+      good: 'allow demo_t self:ability {\n    setuid:96-99\n};',
+    },
+  },
+  {
     test: /Workflow runs untrusted pull request code|Workflow script built from untrusted/i,
     note: "Treat anything an outsider can type (titles, branch names, pull request code) as data, never as part of a script.",
     any: {

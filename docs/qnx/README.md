@@ -12,12 +12,24 @@ verified.** Findings are review flags, not confirmed exploits.
 
 ## Features
 
-- **3 QNX-specific detection rules** (`server/src/services/scanner/agent/qnxRules.js`):
+- **5 QNX-specific C/C++ detection rules** (`server/src/services/scanner/agent/qnxRules.js`):
   | Rule | What it flags |
   |---|---|
   | `qnx-shell-exec` (CWE-78, medium) | `system()` / `popen()` shell execution in C/C++ |
-  | `qnx-threadctl-io` (CWE-250, medium) | `ThreadCtl()` with `_NTO_TCTL_IO` (I/O privilege), incl. calls split across lines; comment/string aware |
+  | `qnx-threadctl-io` (CWE-250, medium) | `ThreadCtl()` with `_NTO_TCTL_IO` (level-0 I/O privilege), incl. calls split across lines; comment/string aware |
+  | `qnx-threadctl-io-priv` (CWE-250, medium) | `ThreadCtl()` with `_NTO_TCTL_IO_PRIV` (level-1 I/O privilege); never double-reports with the level-0 rule |
+  | `qnx-interrupt-attach` (CWE-250, medium) | `InterruptAttach()` / `InterruptAttachEvent()` / `InterruptAttachThread()` — the preferred call — (needs I/O privileges + `PROCMGR_AID_INTERRUPT`); comment/string aware |
   | `qnx-ability-priv-grant` (CWE-269, medium) | `procmgr_ability()` granting `ABLE_PRIV` with `ALLOW` in one ability specification; DENY wins |
+- **QNX security-policy auditor** (`server/src/services/scanner/agent/qnxSecpol.js`, `.secpol` files):
+  supported subset only — `type` declarations, `allow_attach` paths/wildcards,
+  `allow A B:channel connect`, and `allow T self:ability { ... }` blocks with
+  ranges, `nonroot`, and `unlock`. Flagged: unrestricted namespace attaches
+  (`/...`), `*` file-type wildcards, `unlock`ed abilities, and unbounded
+  numeric ranges (`96-` means up to the largest value). This is a documented
+  subset, not the full QNX policy language; channel rules, named ranges and
+  scoped attaches are intentional negatives (no finding). Policy findings use
+  the same finding shape, so reports, Compare, Fix & Verify and PDF work
+  unchanged.
 - **Quick Scan / Deep AI Scan** — multipart `scanMode` field on `POST /uploads`
   (`quick` or `deep`, default `deep`). Quick runs rules + dependency checks
   with zero AI calls; Deep adds AI review when the plan allows it. The Code
@@ -77,17 +89,29 @@ npm run dev
    shows 2 findings, risk 8.
 2. Threat Report → Verify Fix → upload `action/guardian-test-fixed.c` →
    Quick scan → Compare shows 2 fixed, 0 new, 0 remaining, risk 0.
-3. Full talk track: [DEMO_SCRIPT.md](DEMO_SCRIPT.md). Reproducible compiler
+3. Third rule on demand: upload `action/guardian-ability.c` → 1 finding
+   (`qnx-ability-priv-grant`, CWE-269), then verify with
+   `action/guardian-ability-fixed.c` → 0 findings. These two fixtures are
+   static-analysis fixtures (scanned, not QNX-compiled); the two-finding
+   demo above is unchanged.
+4. Full talk track: [DEMO_SCRIPT.md](DEMO_SCRIPT.md). Reproducible compiler
    evidence: [VALIDATION.md](VALIDATION.md).
+5. Privilege pair (optional): upload `action/guardian-privilege.c` → 2
+   findings (`qnx-threadctl-io-priv` + `qnx-interrupt-attach`), then verify
+   with `action/guardian-privilege-fixed.c` → 0 findings. Policy pair
+   (optional): upload `action/guardian-demo.secpol` → 4 findings, then
+   `action/guardian-demo-fixed.secpol` → 0 findings. All four fixtures are
+   static-analysis fixtures (scanned, not QNX-compiled).
 
 ## Tests
 
 ```bash
 cd server
-node --test test/qnx-rules.test.mjs test/fixes.test.mjs \
-  test/scan-modes.test.mjs test/scan-update.test.mjs \
-  test/scan-access.test.mjs test/compare-guardian.test.mjs \
-  test/finding-ruleid.test.mjs test/upload-baseline.test.mjs
+node --test test/qnx-rules.test.mjs test/qnx-secpol.test.mjs \
+  test/fixes.test.mjs test/scan-modes.test.mjs \
+  test/scan-update.test.mjs test/scan-access.test.mjs \
+  test/compare-guardian.test.mjs test/finding-ruleid.test.mjs \
+  test/upload-baseline.test.mjs
 ```
 
 No database or network needed for these suites.
