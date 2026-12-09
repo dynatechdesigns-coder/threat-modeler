@@ -163,7 +163,7 @@ function BadgePanel({ watch }) {
       ) : badge ? (
         <>
           <p className="mb-2 text-slate-300">Paste this into your README.md. The number updates after every push.</p>
-          <img src={badge.image} alt="Threat Modeler risk badge" className="mb-3 h-5" />
+          <img src={badge.image} alt="DynaTech Guardian risk badge" className="mb-3 h-5" />
           <CopyField label="README line (Markdown)" value={badge.markdown} />
           <button className="mt-3 text-xs text-slate-400 hover:text-red-400" disabled={busy} onClick={() => disable(watch._id)}>
             Switch badge off (the image will show "not found")

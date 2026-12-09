@@ -27,9 +27,9 @@ export const joinWaitlist = asyncHandler(async (req, res) => {
     for (const to of env.adminEmails) {
       send({
         to,
-        subject: 'New Threat Modeler waitlist signup',
+        subject: 'New DynaTech Guardian waitlist signup',
         text: `${email} just joined the waitlist.`,
-        html: `<p><strong>${email.replace(/[<>&]/g, '')}</strong> just joined the Threat Modeler waitlist.</p>`,
+        html: `<p><strong>${email.replace(/[<>&]/g, '')}</strong> just joined the DynaTech Guardian waitlist.</p>`,
       }).catch((err) => console.error('Waitlist alert failed:', err.message));
     }
   }

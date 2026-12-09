@@ -20,7 +20,7 @@ export default function SharedReport() {
         <div className="mx-auto flex h-14 max-w-5xl items-center justify-between px-4">
           <Link to="/" className="flex items-center gap-2">
             <ShieldAlert className="h-5 w-5 text-cyan-400" />
-            <span className="font-semibold text-white">Threat Modeler</span>
+            <span className="font-semibold text-white">DynaTech Guardian</span>
           </Link>
           <span className="text-xs text-slate-500">Read-only shared report</span>
         </div>

@@ -1,4 +1,4 @@
-// A small status badge as an SVG image: "Threat Modeler | risk 23". Pure functions, no dependencies.
+// A small status badge as an SVG image: "DynaTech Guardian | risk 23". Pure functions, no dependencies.
 
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 
@@ -14,7 +14,7 @@ export function riskColor(score) {
   return '#e5534b';
 }
 
-export function renderBadge({ label = 'Threat Modeler', value, color = '#6e7781' }) {
+export function renderBadge({ label = 'DynaTech Guardian', value, color = '#6e7781' }) {
   const lw = textWidth(label);
   const vw = textWidth(value);
   const w = lw + vw;

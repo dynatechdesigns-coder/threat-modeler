@@ -31,7 +31,7 @@ export default function DashboardLayout() {
             <Menu className="h-5 w-5" />
           </button>
           <ShieldAlert className="h-5 w-5 text-cyan-400" />
-          <span className="font-semibold text-white">Threat Modeler</span>
+          <span className="font-semibold text-white">DynaTech Guardian</span>
         </header>
         <main className="mx-auto max-w-6xl px-4 py-8 sm:px-8">
           <Outlet />

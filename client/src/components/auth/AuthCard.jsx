@@ -13,7 +13,7 @@ export default function AuthCard({ title, subtitle, children }) {
       <div className="card w-full max-w-sm p-8">
         <Link to="/" className="mb-6 flex items-center gap-2">
           <ShieldAlert className="h-7 w-7 text-cyan-400" />
-          <span className="text-xl font-semibold text-white">Threat Modeler</span>
+          <span className="text-xl font-semibold text-white">DynaTech Guardian</span>
         </Link>
         <h1 className="text-lg font-semibold text-white">{title}</h1>
         {subtitle && <p className="mt-1 mb-6 text-sm text-slate-400">{subtitle}</p>}

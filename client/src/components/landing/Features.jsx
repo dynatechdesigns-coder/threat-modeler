@@ -46,7 +46,7 @@ export default function Features() {
   return (
     <section id="features" className="scroll-mt-20 px-4 py-24 sm:px-8">
       <SectionHeading
-        eyebrow="Why Threat Modeler"
+        eyebrow="Why DynaTech Guardian"
         title="Built for developers, not security teams"
         subtitle="The depth of a security review, without the calendar invite."
       />

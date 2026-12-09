@@ -185,7 +185,7 @@ export default function Demo() {
         <div className="mx-auto flex max-w-4xl items-center justify-between px-4 py-4">
           <Link to="/" className="flex items-center gap-2 font-semibold text-white">
             <ShieldCheck className="h-5 w-5 text-cyan-400" />
-            Threat Modeler
+            DynaTech Guardian
           </Link>
           <div className="flex items-center gap-2">
             <Link to="/" className="btn-ghost px-4 py-2 text-sm">
