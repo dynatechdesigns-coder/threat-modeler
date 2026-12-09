@@ -22,9 +22,11 @@ async function start() {
   const stalePush = await failInterruptedPushScans();
   if (stalePush) console.log(`Marked ${stalePush} interrupted push scan(s) as failed`);
 
-  const server = app.listen(env.port, () => {
-    console.log(`API listening on http://localhost:${env.port} (${env.nodeEnv})`);
-  });
+  const onReady = () => {
+    console.log(`API listening on http://${env.host || 'localhost'}:${env.port} (${env.nodeEnv})`);
+  };
+  // Without HOST configured this is exactly the previous app.listen(env.port) call.
+  const server = env.host ? app.listen(env.port, env.host, onReady) : app.listen(env.port, onReady);
 
   const shutdown = async (signal) => {
     console.log(`${signal} received, shutting down`);

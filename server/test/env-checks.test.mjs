@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { productionProblems, parseOrigins } from '../src/config/envChecks.js';
+import { productionProblems, parseOrigins, parseHost } from '../src/config/envChecks.js';
 
 const good = {
   jwtSecret: 'a'.repeat(48),
@@ -33,4 +33,10 @@ test('production rejects a wildcard origin', () => {
 test('origins: comma separated, trimmed, trailing slash removed', () => {
   assert.deepEqual(parseOrigins(' https://a.com/ , https://b.vercel.app '), ['https://a.com', 'https://b.vercel.app']);
   assert.deepEqual(parseOrigins(''), []);
+});
+
+test('host: unset stays empty (keep default binding), set value is trimmed', () => {
+  assert.equal(parseHost(''), '');
+  assert.equal(parseHost(undefined), '');
+  assert.equal(parseHost('  127.0.0.1  '), '127.0.0.1');
 });

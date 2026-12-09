@@ -7,6 +7,9 @@ const PLACEHOLDER_SECRETS = new Set([
   'changeme',
 ]);
 
+/** Optional bind address. Empty string means "not configured": keep Node's default binding. */
+export const parseHost = (value) => String(value || '').trim();
+
 /** Returns a list of problems that must stop the server from starting in production. */
 export function productionProblems(e) {
   const problems = [];

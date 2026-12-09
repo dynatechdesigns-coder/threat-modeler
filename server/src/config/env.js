@@ -1,6 +1,6 @@
 import crypto from 'node:crypto';
 import dotenv from 'dotenv';
-import { productionProblems, parseOrigins } from './envChecks.js';
+import { productionProblems, parseOrigins, parseHost } from './envChecks.js';
 
 dotenv.config();
 
@@ -28,6 +28,10 @@ export const env = {
   nodeEnv,
   isProd,
   port: Number(process.env.PORT) || 5000,
+  // Optional bind address. Empty means "not configured": server.js keeps the
+  // existing app.listen(port) behavior (all interfaces). Set HOST=127.0.0.1
+  // when running behind a reverse proxy.
+  host: parseHost(process.env.HOST),
   mongoUri: process.env.MONGODB_URI || 'mongodb://127.0.0.1:27017/threat-modeler',
   jwtSecret,
   jwtExpiresIn: process.env.JWT_EXPIRES_IN || '7d',
