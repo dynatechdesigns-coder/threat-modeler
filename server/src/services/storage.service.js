@@ -47,12 +47,39 @@ function r2() {
 
 const safeName = (name) => name.replace(/[^a-zA-Z0-9._-]/g, '_');
 
+/** Namespace prepended to new upload keys. Empty by default (no prefix). */
+export const storagePrefix = () => env.r2.objectPrefix || '';
+
+/** Prepends the configured namespace to a generated key. Identity when unset. */
+export function keyWithPrefix(key, prefix = storagePrefix()) {
+  return prefix ? `${prefix}/${key}` : key;
+}
+
+/**
+ * Rejects keys that could escape the storage root: absolute paths, parent or
+ * current-directory segments, backslashes, empty segments and anything outside
+ * letters, digits, "/", ".", "_" and "-". Generated keys always pass; stored
+ * legacy keys (with or without a namespace) pass unchanged; anything else is
+ * refused before any R2 or disk access. Throws on invalid keys.
+ */
+export function assertSafeKey(key) {
+  if (typeof key !== 'string' || !key) throw new Error('Invalid storage key');
+  if (key.startsWith('/') || key.includes('\\')) throw new Error('Invalid storage key');
+  const segments = key.split('/');
+  if (segments.some((seg) => !seg || seg === '.' || seg === '..')) {
+    throw new Error('Invalid storage key');
+  }
+  if (!/^[A-Za-z0-9._/-]+$/.test(key)) throw new Error('Invalid storage key');
+}
+
 /**
  * Stores one uploaded file (multer memory file) and returns its metadata.
  * Uses Cloudflare R2 when configured, otherwise the local ./uploads folder.
  */
 export async function saveFile(file, userId) {
-  const key = `${userId}/${Date.now()}-${randomUUID()}-${safeName(file.originalname)}`;
+  const base = `${userId}/${Date.now()}-${randomUUID()}-${safeName(file.originalname)}`;
+  const key = keyWithPrefix(base);
+  assertSafeKey(key);
 
   if (isR2Configured()) {
     await r2().send(
@@ -74,6 +101,7 @@ export async function saveFile(file, userId) {
 
 /** Returns the file contents as a Buffer. Used by scanner providers. */
 export async function readFile(key, storage = isR2Configured() ? 'r2' : 'local') {
+  assertSafeKey(key);
   if (storage === 'r2') {
     const res = await r2().send(new GetObjectCommand({ Bucket: env.r2.bucket, Key: key }));
     const bytes = await res.Body.transformToByteArray();
@@ -83,6 +111,7 @@ export async function readFile(key, storage = isR2Configured() ? 'r2' : 'local')
 }
 
 export async function deleteFile(key, storage = isR2Configured() ? 'r2' : 'local') {
+  assertSafeKey(key);
   if (storage === 'r2') {
     await r2().send(new DeleteObjectCommand({ Bucket: env.r2.bucket, Key: key }));
     return;

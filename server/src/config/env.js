@@ -1,6 +1,6 @@
 import crypto from 'node:crypto';
 import dotenv from 'dotenv';
-import { productionProblems, parseOrigins, parseHost } from './envChecks.js';
+import { productionProblems, parseOrigins, parseHost, parsePrefix } from './envChecks.js';
 
 dotenv.config();
 
@@ -87,6 +87,10 @@ export const env = {
     // buckets (uses <account>.eu.r2.cloudflarestorage.com). Empty or
     // anything else keeps the standard endpoint for existing deployments.
     jurisdiction: process.env.R2_JURISDICTION || '',
+    // Namespace prepended to every new upload key (e.g. "guardian").
+    // Empty (the default) keeps the existing unprefixed keys, so Threat
+    // Modeler behavior is unchanged.
+    objectPrefix: parsePrefix(process.env.R2_OBJECT_PREFIX),
   },
 };
 
