@@ -1,4 +1,4 @@
-DynaTech Guardian - QNX SDP 8.0 Validation
+Dynatech Guardian - QNX SDP 8.0 Validation
 Date: 2026-12-08
 
 === QNX Compiler Targets ===

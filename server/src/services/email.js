@@ -43,7 +43,7 @@ export async function sendEmail({ to, subject, text, html }, { fetchImpl = globa
 const wrap = (title, bodyHtml, button) => `<!doctype html><html><body style="margin:0;background:#f1f5f9;font-family:Arial,Helvetica,sans-serif;color:#0f172a">
 <div style="max-width:520px;margin:0 auto;padding:24px">
 <div style="background:#ffffff;border-radius:12px;padding:28px">
-<p style="margin:0 0 4px;font-size:13px;color:#0891b2;font-weight:bold">DynaTech Guardian</p>
+<p style="margin:0 0 4px;font-size:13px;color:#0891b2;font-weight:bold">Dynatech Guardian</p>
 <h1 style="margin:0 0 16px;font-size:20px">${escapeHtml(title)}</h1>
 ${bodyHtml}
 ${button ? `<p style="margin:24px 0"><a href="${escapeHtml(button.url)}" style="background:#06b6d4;color:#00131a;text-decoration:none;font-weight:bold;padding:12px 20px;border-radius:8px;display:inline-block">${escapeHtml(button.label)}</a></p>
@@ -52,7 +52,7 @@ ${button ? `<p style="margin:24px 0"><a href="${escapeHtml(button.url)}" style="
 
 export function verificationEmail({ name, url }) {
   return {
-    subject: 'Confirm your email for DynaTech Guardian',
+    subject: 'Confirm your email for Dynatech Guardian',
     text: `Hi ${name},\n\nConfirm your email address by opening this link (valid for 3 days):\n${url}\n\nIf you did not create an account, you can ignore this email.`,
     html: wrap('Confirm your email', `<p>Hi ${escapeHtml(name)},</p><p>Confirm your email address to finish setting up your account. The link works for 3 days.</p><p style="font-size:13px;color:#64748b">If you did not create an account, you can ignore this email.</p>`, { url, label: 'Confirm email' }),
   };
@@ -60,7 +60,7 @@ export function verificationEmail({ name, url }) {
 
 export function resetEmail({ name, url }) {
   return {
-    subject: 'Reset your DynaTech Guardian password',
+    subject: 'Reset your Dynatech Guardian password',
     text: `Hi ${name},\n\nSomeone asked to reset your password. To choose a new one, open this link (valid for 1 hour):\n${url}\n\nIf this was not you, ignore this email. Your password stays the same.`,
     html: wrap('Reset your password', `<p>Hi ${escapeHtml(name)},</p><p>Someone asked to reset your password. The link works for 1 hour.</p><p style="font-size:13px;color:#64748b">If this was not you, ignore this email. Your password stays the same.</p>`, { url, label: 'Choose a new password' }),
   };
@@ -71,7 +71,7 @@ export function pushAlertEmail({ name, repo, sha, message, newCount, newSevere, 
   const head = `${newCount} new problem${plural} in ${repo}`;
   const list = (titles || []).map((t) => `- ${t}`).join('\n');
   return {
-    subject: `DynaTech Guardian: ${head}`,
+    subject: `Dynatech Guardian: ${head}`,
     text: `Hi ${name},\n\nThe push ${String(sha).slice(0, 7)} to ${repo}${message ? ` ("${message}")` : ''} added ${newCount} new problem${plural}${newSevere ? `, ${newSevere} of them serious` : ''}.\n\n${list}\n\nSee the report:\n${url}\n\nTo stop these emails, turn off scan alerts on the Watched repos page.`,
     html: wrap(head, `<p>Hi ${escapeHtml(name)},</p><p>The push <code>${escapeHtml(String(sha).slice(0, 7))}</code>${message ? ` (&ldquo;${escapeHtml(message)}&rdquo;)` : ''} added <b>${newCount}</b> new problem${plural}${newSevere ? `, <b>${newSevere}</b> of them serious` : ''}.</p>${titles?.length ? `<ul style="padding-left:18px">${titles.map((t) => `<li>${escapeHtml(t)}</li>`).join('')}</ul>` : ''}<p style="font-size:13px;color:#64748b">To stop these emails, turn off scan alerts on the Watched repos page.</p>`, { url, label: 'Open the report' }),
   };

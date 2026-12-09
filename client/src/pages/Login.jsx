@@ -66,7 +66,7 @@ export default function Login() {
       <div className="card w-full max-w-sm p-8">
         <Link to="/" className="mb-6 flex items-center gap-2">
           <ShieldAlert className="h-7 w-7 text-cyan-400" />
-          <h1 className="text-xl font-semibold text-white">DynaTech Guardian</h1>
+          <h1 className="text-xl font-semibold text-white">Dynatech Guardian</h1>
         </Link>
         <p className="mb-6 text-sm text-slate-400">
           {mode === 'login' ? 'Sign in to your workspace.' : 'Create your account.'}

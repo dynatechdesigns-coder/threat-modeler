@@ -66,7 +66,7 @@ const badgeInfo = (req, watch) => {
   const base = env.publicApiUrl || `${req.protocol}://${req.get('host')}`;
   const image = `${base}/api/public/badge/${watch.badgeToken}`;
   const link = env.appUrl || env.clientOrigins[0] || '';
-  return { image, markdown: `[![DynaTech Guardian](${image})](${link})`, html: `<a href="${link}"><img src="${image}" alt="DynaTech Guardian"></a>` };
+  return { image, markdown: `[![Dynatech Guardian](${image})](${link})`, html: `<a href="${link}"><img src="${image}" alt="Dynatech Guardian"></a>` };
 };
 
 /** Switch the public README badge on. Anyone with the address can see the latest risk number, and nothing else. */

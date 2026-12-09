@@ -42,7 +42,7 @@ export default function Sidebar({ onNavigate }) {
       <div className="flex h-16 items-center justify-between px-5">
         <div className="flex items-center gap-2">
           <ShieldAlert className="h-6 w-6 text-cyan-400" />
-          <span className="text-lg font-semibold text-white">DynaTech Guardian</span>
+          <span className="text-lg font-semibold text-white">Dynatech Guardian</span>
         </div>
         {onNavigate && (
           <button className="md:hidden text-slate-400" onClick={onNavigate} aria-label="Close menu">

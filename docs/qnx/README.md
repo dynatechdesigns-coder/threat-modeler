@@ -1,4 +1,4 @@
-# DynaTech Guardian — QNX 8.0 Security Scanner
+# Dynatech Guardian — QNX 8.0 Security Scanner
 
 A static security scanning tool for C/C++ code targeting QNX 8.0 (Neutrino).
 Upload C sources, get QNX-specific findings with remediation guidance, fix the

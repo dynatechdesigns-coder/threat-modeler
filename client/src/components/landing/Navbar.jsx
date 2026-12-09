@@ -35,7 +35,7 @@ export default function Navbar() {
       <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-4 sm:px-8">
         <a href="#top" className="flex items-center gap-2">
           <ShieldAlert className="h-6 w-6 text-cyan-400" />
-          <span className="text-lg font-semibold text-white">DynaTech Guardian</span>
+          <span className="text-lg font-semibold text-white">Dynatech Guardian</span>
         </a>
 
         <nav className="hidden items-center gap-8 md:flex">

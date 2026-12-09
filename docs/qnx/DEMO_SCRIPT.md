@@ -1,4 +1,4 @@
-# DynaTech Guardian — 3-minute hackathon demo
+# Dynatech Guardian — 3-minute hackathon demo
 
 Total: ~3:00. Backend + frontend running locally (see
 [README.md](README.md)). Use Quick Scan if the network/AI is unavailable;

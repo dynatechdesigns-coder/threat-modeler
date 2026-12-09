@@ -1,4 +1,4 @@
-/* DynaTech Guardian service worker.
+/* Dynatech Guardian service worker.
  *
  * What it does: keeps the app itself (pages, scripts, styles, icons) on the device so the app opens with no internet.
  * What it never does: touch the API. Reports, scans and sign-in always go to the server, and no private data is

@@ -56,7 +56,7 @@ function CopyBox({ label, value, multiline = false }) {
   );
 }
 
-const workflow = (apiUrl) => `name: DynaTech Guardian
+const workflow = (apiUrl) => `name: Dynatech Guardian
 on:
   push:
     branches: [main]

@@ -177,7 +177,7 @@ const dateText = (d) => (d ? new Date(d).toISOString().slice(0, 10) : '');
 
 /** Builds the PDF (as bytes) for a completed scan report. */
 export function buildReportPdf(report) {
-  const doc = new Doc(`DynaTech Guardian security report - ${report.name}`);
+  const doc = new Doc(`Dynatech Guardian security report - ${report.name}`);
 
   doc.paragraph('Threat Report', { font: 'bold', size: 22, lead: 1.2 });
   doc.paragraph(report.name, { font: 'bold', size: 12, color: MUTED });

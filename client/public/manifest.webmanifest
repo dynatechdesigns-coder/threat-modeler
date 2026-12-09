@@ -1,6 +1,6 @@
 {
   "id": "/",
-  "name": "DynaTech Guardian",
+  "name": "Dynatech Guardian",
   "short_name": "Guardian",
   "description": "AI security review for your code, plus a link checker that works offline.",
   "start_url": "/dashboard",
