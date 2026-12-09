@@ -27,9 +27,12 @@ verified.** Findings are review flags, not confirmed exploits.
   (`/...`), `*` file-type wildcards, `unlock`ed abilities, and unbounded
   numeric ranges (`96-` means up to the largest value). This is a documented
   subset, not the full QNX policy language; channel rules, named ranges and
-  scoped attaches are intentional negatives (no finding). Policy findings use
-  the same finding shape, so reports, Compare, Fix & Verify and PDF work
-  unchanged.
+  scoped attaches are intentional negatives (no finding). This is a static
+  text review only: Guardian never runs `secpolgenerate` or `secpolcompile`,
+  so a clean policy review is not proof the policy compiles or enforces.
+  Like C findings, policy findings are privilege-review warnings, not
+  confirmed vulnerabilities. Policy findings use the same finding shape, so
+  reports, Compare, Fix & Verify and PDF work unchanged.
 - **Quick Scan / Deep AI Scan** — multipart `scanMode` field on `POST /uploads`
   (`quick` or `deep`, default `deep`). Quick runs rules + dependency checks
   with zero AI calls; Deep adds AI review when the plan allows it. The Code
@@ -47,14 +50,15 @@ verified.** Findings are review flags, not confirmed exploits.
 ## Architecture
 
 ```
-upload (.c/.cpp/.h/.hpp, .zip) → fileLoader (text only, never executed)
-  → staticRules + QNX_RULES → OSV dependency check → optional AI review
+upload (.c/.cpp/.h/.hpp, .secpol, .zip) → fileLoader (text only, never executed)
+  → staticRules + QNX_RULES + QNX_SECPOL_RULES → OSV dependency check → optional AI review
   → findings (title, ruleId, severity, file, line, snippet, source: rule|ai|osv)
   → Threat Report + PDF, Compare (baseline vs re-scan)
 ```
 
 Key files:
 - Scanner rules: `server/src/services/scanner/agent/qnxRules.js`,
+  `server/src/services/scanner/agent/qnxSecpol.js`,
   `server/src/services/scanner/agent/staticRules.js`
 - Scan pipeline: `server/src/services/scanner/agent/index.js`,
   `server/src/services/scanRunner.js`
@@ -118,7 +122,9 @@ No database or network needed for these suites.
 
 ## Limitations
 
-- Only 3 QNX rules; no generic unsafe-C rules (`strcpy`, `sprintf`, …).
+- 5 QNX C/C++ rules plus 4 security-policy checks (documented subset only);
+  no generic unsafe-C rules (`strcpy`, `sprintf`, …), and no claim to cover
+  the full QNX policy language.
 - No QNX SDK or QEMU integration; no on-target execution (see
   [VALIDATION.md](VALIDATION.md)).
 - Deep AI review needs an API key and a permitting plan; otherwise the scan
