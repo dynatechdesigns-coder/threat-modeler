@@ -1,28 +1,42 @@
+import { Suspense, lazy } from 'react';
 import { Routes, Route, Navigate } from 'react-router-dom';
 import ProtectedRoute from './components/ProtectedRoute.jsx';
 import DashboardLayout from './components/layout/DashboardLayout.jsx';
-import Landing from './pages/Landing.jsx';
-import Login from './pages/Login.jsx';
-import Dashboard from './pages/Dashboard.jsx';
-import CodeVault from './pages/CodeVault.jsx';
-import ActiveScan from './pages/ActiveScan.jsx';
-import Reports from './pages/Reports.jsx';
-import ThreatReport from './pages/ThreatReport.jsx';
-import LinkChecker from './pages/LinkChecker.jsx';
-import Compare from './pages/Compare.jsx';
-import SharedReport from './pages/SharedReport.jsx';
-import WatchedRepos from './pages/WatchedRepos.jsx';
-import HeaderChecker from './pages/HeaderChecker.jsx';
-import Admin from './pages/Admin.jsx';
-import ApiTokens from './pages/ApiTokens.jsx';
-import Billing from './pages/Billing.jsx';
-import ForgotPassword from './pages/ForgotPassword.jsx';
-import ResetPassword from './pages/ResetPassword.jsx';
-import VerifyEmail from './pages/VerifyEmail.jsx';
-import Demo from './pages/Demo.jsx';
+
+// Route-level code splitting: each page (plus its heavy libraries — Firebase
+// AI/Firestore, framer-motion, react-diff-viewer) loads on demand instead of
+// inflating the initial bundle every visitor downloads.
+const Landing = lazy(() => import('./pages/Landing.jsx'));
+const Login = lazy(() => import('./pages/Login.jsx'));
+const Dashboard = lazy(() => import('./pages/Dashboard.jsx'));
+const CodeVault = lazy(() => import('./pages/CodeVault.jsx'));
+const ActiveScan = lazy(() => import('./pages/ActiveScan.jsx'));
+const Reports = lazy(() => import('./pages/Reports.jsx'));
+const ThreatReport = lazy(() => import('./pages/ThreatReport.jsx'));
+const LinkChecker = lazy(() => import('./pages/LinkChecker.jsx'));
+const Compare = lazy(() => import('./pages/Compare.jsx'));
+const SharedReport = lazy(() => import('./pages/SharedReport.jsx'));
+const WatchedRepos = lazy(() => import('./pages/WatchedRepos.jsx'));
+const HeaderChecker = lazy(() => import('./pages/HeaderChecker.jsx'));
+const Admin = lazy(() => import('./pages/Admin.jsx'));
+const ApiTokens = lazy(() => import('./pages/ApiTokens.jsx'));
+const Billing = lazy(() => import('./pages/Billing.jsx'));
+const ForgotPassword = lazy(() => import('./pages/ForgotPassword.jsx'));
+const ResetPassword = lazy(() => import('./pages/ResetPassword.jsx'));
+const VerifyEmail = lazy(() => import('./pages/VerifyEmail.jsx'));
+const Demo = lazy(() => import('./pages/Demo.jsx'));
+
+function RouteFallback() {
+  return (
+    <div className="flex min-h-screen items-center justify-center" role="status" aria-label="Loading page">
+      <div className="h-8 w-8 animate-spin rounded-full border-2 border-slate-700 border-t-cyan-400" />
+    </div>
+  );
+}
 
 export default function App() {
   return (
+    <Suspense fallback={<RouteFallback />}>
     <Routes>
       {/* Public */}
       <Route path="/" element={<Landing />} />
@@ -57,5 +71,6 @@ export default function App() {
 
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
+    </Suspense>
   );
 }
