@@ -38,9 +38,13 @@ verified.** Findings are review flags, not confirmed exploits.
   with zero AI calls; Deep adds AI review when the plan allows it. The Code
   Vault UI exposes a radio selector (Deep by default, Quick by default in
   verification mode).
-- **Fix & Verify** — link a re-scan to its baseline (`baselineId`), then the
-  Compare page shows fixed / new / remaining findings matched by `ruleId` +
-  file (line moves don't fake "new").
+- **Fix & Verify** — link a rescan to its baseline (`baselineId`). Compare
+  matches findings by `ruleId` and file path. A missing finding is marked fixed
+  only when the later scan recorded static-rule coverage for that path.
+  Findings without that evidence appear as **Not verifiable**.
+- **Local CLI** — `server/bin/guardian.mjs` (`scan`, `policy-check`, `verify`,
+  opt-in `sdk` validation) reuses the same engines locally with CI exit
+  codes. See [CLI.md](CLI.md).
 - **QNX remediation guidance** — every QNX finding ships a C review example
   (e.g. `posix_spawn` with an explicit argv) shown on the Threat Report page
   and in the exported PDF. Examples are illustrative, not auto-patches.
@@ -89,9 +93,13 @@ npm run dev
 
 ## Demo in brief
 
+For each verification upload below, copy the corrected fixture to a scratch
+folder using the original fixture's filename. For projects uploaded as ZIP
+archives, keep the same paths inside both archives.
+
 1. Code Vault → upload `action/guardian-test.c` → Deep scan → Threat Report
    shows 2 findings, risk 8.
-2. Threat Report → Verify Fix → upload `action/guardian-test-fixed.c` →
+2. Threat Report → Verify Fix → upload the corrected copy named `guardian-test.c` →
    Quick scan → Compare shows 2 fixed, 0 new, 0 remaining, risk 0.
 3. Third rule on demand: upload `action/guardian-ability.c` → 1 finding
    (`qnx-ability-priv-grant`, CWE-269), then verify with

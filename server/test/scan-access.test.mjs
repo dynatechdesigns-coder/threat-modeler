@@ -2,8 +2,12 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { ScanReport } from '../src/models/ScanReport.js';
+import { User } from '../src/models/User.js';
+import { executeScan } from '../src/services/scanRunner.js';
+import { getScanner } from '../src/services/scanner/index.js';
 import {
   updateScan,
+  triggerScan,
   getScan,
   deleteScan,
   getDemoScan,
@@ -89,6 +93,91 @@ test('updateScan: the owner can save status and result data', async () => {
   } finally {
     restore();
   }
+});
+
+test('updateScan: an AI matrix cannot complete a failed verification', async (t) => {
+  const doc = { ...ownedDoc(), status: 'failed', baseline: 'baseline-1' };
+  t.mock.method(ScanReport, 'findOne', ownerOnlyFindOne(doc));
+  const { errors } = await run(updateScan, {
+    params: { id: doc._id },
+    user: { _id: doc.user },
+    body: { status: 'completed', resultData: { matrix: [1] } },
+  });
+  assert.equal(errors[0]?.statusCode, 409);
+  assert.equal(doc.status, 'failed');
+  assert.equal(doc.resultData, undefined);
+  assert.equal(doc.saved, false);
+});
+
+test('updateScan: ordinary report updates cannot create or overwrite source coverage', async (t) => {
+  for (const ruleCoverage of [undefined, ['original.c']]) {
+    const doc = ownedDoc();
+    Object.assign(doc, { status: 'completed', ruleCoverage });
+    t.mock.method(ScanReport, 'findOne', ownerOnlyFindOne(doc));
+    const { res, errors } = await run(updateScan, {
+      params: { id: doc._id },
+      user: { _id: doc.user },
+      body: { ruleCoverage: ['forged.c'], resultData: { ruleCoverage: ['forged.c'] } },
+    });
+    assert.deepEqual(errors, []);
+    assert.equal(res.statusCode, 200);
+    assert.deepEqual(res.body.scan.ruleCoverage, ruleCoverage);
+    assert.equal(doc.saved, true);
+    t.mock.restoreAll();
+  }
+});
+
+test('triggerScan: retry re-enters the scan runner with the original baseline and clears stale coverage', async (t) => {
+  const doc = ownedDoc();
+  Object.assign(doc, { status: 'failed', baseline: 'baseline-1', ruleCoverage: ['driver.c'], files: [{ originalName: 'driver.c' }] });
+  t.mock.method(ScanReport, 'findOne', ownerOnlyFindOne(doc));
+  t.mock.method(ScanReport, 'countDocuments', async () => 0);
+  t.mock.method(User, 'updateOne', async () => ({ matchedCount: 1 }));
+  let markStarted;
+  const started = new Promise((resolve) => { markStarted = resolve; });
+  t.mock.method(ScanReport, 'findById', async (id) => {
+    markStarted(id);
+    return null;
+  });
+  const { res, errors } = await run(triggerScan, { params: { id: doc._id }, user: { _id: doc.user } });
+  assert.deepEqual(errors, []);
+  assert.equal(res.statusCode, 202);
+  assert.equal(doc.status, 'running');
+  assert.equal(doc.baseline, 'baseline-1');
+  assert.equal(doc.ruleCoverage, undefined);
+  assert.equal(doc.saved, true);
+  assert.equal(await started, doc._id);
+});
+
+test('triggerScan: retry requires a fresh upload when source files were deleted', async (t) => {
+  const doc = { ...ownedDoc(), status: 'failed', baseline: 'baseline-1', filesDeleted: true };
+  t.mock.method(ScanReport, 'findOne', ownerOnlyFindOne(doc));
+  const { errors } = await run(triggerScan, { params: { id: doc._id }, user: { _id: doc.user } });
+  assert.equal(errors[0]?.statusCode, 400);
+  assert.match(errors[0].message, /Upload it again/);
+  assert.equal(doc.status, 'failed');
+  assert.equal(doc.saved, false);
+});
+
+test('executeScan stores server coverage with completion and leaves it unset on failure', async (t) => {
+  const doc = { _id: 'report-1', files: [], mode: 'quick' };
+  t.mock.method(ScanReport, 'findById', async () => doc);
+  const writes = t.mock.method(ScanReport, 'updateOne', async () => ({}));
+  const scanner = t.mock.method(getScanner(), 'scan', async () => ({ findings: [], ruleCoverage: ['driver.c'] }));
+
+  await executeScan(doc._id);
+  const completed = writes.mock.calls.at(-1).arguments[1].$set;
+  assert.equal(completed.status, 'completed');
+  const stored = new ScanReport({ name: 'Source review', ...completed });
+  assert.deepEqual(stored.toJSON().ruleCoverage, ['driver.c']);
+  assert.equal(new ScanReport({ name: 'Older report' }).toJSON().ruleCoverage, undefined);
+
+  scanner.mock.mockImplementation(async () => { throw new Error('Source unavailable'); });
+  await executeScan(doc._id);
+  const failed = writes.mock.calls.at(-1).arguments[1].$set;
+  assert.equal(failed.status, 'failed');
+  assert.equal(failed.error, 'Source unavailable');
+  assert.equal(failed.ruleCoverage, undefined);
 });
 
 test('updateScan: user B cannot update user A report (404, nothing saved)', async () => {
@@ -197,6 +286,7 @@ test('getDemoScan: a demo report is returned stripped of owner and storage ident
       __v: 0,
       name: 'Demo',
       status: 'completed',
+      ruleCoverage: ['internal-archive-path/a.js'],
       origin: { kind: 'demo' },
       files: [{ originalName: 'a.js', key: 'demo/1-a.js', size: 10, mimeType: 'text/plain', storage: 'r2' }],
       findings: [{ _id: 'g1', title: 'XSS', severity: 'high' }],
@@ -209,7 +299,7 @@ test('getDemoScan: a demo report is returned stripped of owner and storage ident
     assert.deepEqual(errors, []);
     assert.equal(res.statusCode, 200);
     const json = JSON.stringify(res.body.report);
-    for (const leaked of ['user-A', 'share-token-value', 'demo/1-a.js', 'storage', '__v']) {
+    for (const leaked of ['user-A', 'share-token-value', 'demo/1-a.js', 'internal-archive-path', 'ruleCoverage', 'storage', '__v']) {
       assert.equal(json.includes(leaked), false, `demo response leaked ${leaked}`);
     }
     assert.equal(res.body.report._id, 'demo-1');

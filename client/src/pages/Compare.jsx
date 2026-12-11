@@ -4,7 +4,7 @@ import { ArrowDown, ArrowRight, ArrowUp, Loader2 } from 'lucide-react';
 import { useGetScanQuery, useGetScansQuery } from '../features/scans/scansApi.js';
 import { getErrorMessage } from '../lib/errors.js';
 import { formatDate } from '../lib/format.js';
-import { compareScans, defaultPair, projectName } from '../lib/compare.js';
+import { compareVerifiedScans, defaultPair, projectName } from '../lib/compare.js';
 import SeverityBadge from '../components/ui/SeverityBadge.jsx';
 
 function FindingRow({ finding }) {
@@ -57,12 +57,12 @@ export default function Compare() {
   const olderId = params.get('a') || fallback.older;
   const newerId = params.get('b') || fallback.newer;
 
-  const older = useGetScanQuery(olderId, { skip: !olderId });
-  const newer = useGetScanQuery(newerId, { skip: !newerId });
+  const { currentData: older, error: olderError } = useGetScanQuery(olderId, { skip: !olderId });
+  const { currentData: newer, error: newerError } = useGetScanQuery(newerId, { skip: !newerId });
 
   const result = useMemo(
-    () => (older.data && newer.data ? compareScans(older.data, newer.data) : null),
-    [older.data, newer.data]
+    () => compareVerifiedScans(older, newer),
+    [older, newer]
   );
 
   const pick = (key) => (e) => {
@@ -75,9 +75,9 @@ export default function Compare() {
 
   // The history of the project being compared, oldest first.
   const history = useMemo(() => {
-    const name = newer.data?.name;
+    const name = newer?.name;
     return done.filter((r) => projectName(r.name) === projectName(name)).reverse();
-  }, [done, newer.data]);
+  }, [done, newer]);
 
   if (isLoading) return <Loader2 className="h-6 w-6 animate-spin text-cyan-400" />;
 
@@ -96,9 +96,12 @@ export default function Compare() {
     );
   }
 
-  const error = getErrorMessage(older.error) || getErrorMessage(newer.error);
-  const better = result && result.scoreChange < 0;
-  const worse = result && result.scoreChange > 0;
+  const unfinished = [older, newer].some((report) => report && report.status !== 'completed');
+  const error = getErrorMessage(olderError) || getErrorMessage(newerError)
+    || (unfinished ? 'Both scans must finish successfully before they can be compared.' : '');
+  const incomplete = result?.notVerifiable.length > 0;
+  const better = result && !incomplete && result.scoreChange < 0;
+  const worse = result && !incomplete && result.scoreChange > 0;
 
   return (
     <div>
@@ -147,24 +150,25 @@ export default function Compare() {
             }`}
           >
             <div className="flex items-center gap-2 text-lg font-semibold">
-              {older.data.riskScore} <ArrowRight className="h-4 w-4" /> {newer.data.riskScore}
+              {older.riskScore} <ArrowRight className="h-4 w-4" /> {newer.riskScore}
               <span className="text-sm font-normal opacity-80">risk score</span>
               {better && <ArrowDown className="h-4 w-4" />}
               {worse && <ArrowUp className="h-4 w-4" />}
             </div>
             <p className="text-sm">
-              {better
-                ? 'Better. The risk went down.'
-                : worse
-                  ? 'Worse. The risk went up.'
-                  : 'The risk score did not change.'}{' '}
-              {result.fixed.length} fixed, {result.added.length} new, {result.remaining.length} still open.
+              {result.fixed.length} fixed, {result.added.length} new, {result.remaining.length} still open, {result.notVerifiable.length} not verifiable.
             </p>
           </div>
 
           <Group title="Fixed since the earlier scan" tone="text-emerald-300" items={result.fixed} empty="Nothing was fixed between these scans." />
-          <Group title="New problems" tone="text-red-300" items={result.added} empty="No new problems. Nice." />
-          <Group title="Still open" tone="text-slate-200" items={result.remaining} empty="Nothing is left open." />
+          <Group title="Newly reported findings" tone="text-red-300" items={result.added} empty="No new findings were reported." />
+          <Group title="Still open" tone="text-slate-200" items={result.remaining} empty="No earlier findings were detected again." />
+          {incomplete && (
+            <>
+              <Group title="Not verifiable" tone="text-amber-300" items={result.notVerifiable} />
+              <p className="text-xs text-slate-400">The later scan lacks comparable static-rule coverage for these findings. Each risk score reflects only the findings reported by that scan.</p>
+            </>
+          )}
 
           <p className="text-xs text-slate-500">
             Findings are matched by their type and file, not their line number, so moving code around does not make a problem look new.
@@ -175,7 +179,7 @@ export default function Compare() {
       {history.length > 1 && (
         <div className="card mt-8 overflow-hidden">
           <h2 className="border-b border-slate-800 px-4 py-3 text-sm font-semibold text-slate-200">
-            History of &ldquo;{projectName(newer.data.name)}&rdquo;
+            History of &ldquo;{projectName(newer.name)}&rdquo;
           </h2>
           <ul className="divide-y divide-slate-800">
             {history.map((r) => (

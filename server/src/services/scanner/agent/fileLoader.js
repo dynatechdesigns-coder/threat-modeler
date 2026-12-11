@@ -52,6 +52,15 @@ export async function loadSources({ files, readFile, log = () => {}, includeTest
   const manifests = [];
   const stats = { scanned: 0, ignored: 0, tooLarge: 0, unreadable: 0, tests: 0 };
   const pending = [];
+  const seenPaths = new Set();
+  const ambiguousPaths = new Set();
+  const normalizePath = (name) => String(name).replace(/\\/g, '/').replace(/^(\.\/|\/)+/, '');
+  const trackPath = (name) => {
+    const normalized = normalizePath(name);
+    if (seenPaths.has(normalized)) ambiguousPaths.add(normalized);
+    seenPaths.add(normalized);
+    return normalized;
+  };
   
   // Track metadata to generate smart errors if no code is found
   const rawExtensionsFound = new Set();
@@ -59,7 +68,7 @@ export async function loadSources({ files, readFile, log = () => {}, includeTest
   let totalFilesConsidered = 0;
 
   const consider = (rawPath, buf) => {
-    const p = String(rawPath).replace(/\\/g, '/').replace(/^(\.\/|\/)+/, '');
+    const p = trackPath(rawPath);
     const parts = p.split('/');
 
     totalFilesConsidered++;
@@ -124,6 +133,7 @@ export async function loadSources({ files, readFile, log = () => {}, includeTest
       buf = await readFile(file.key, file.storage);
     } catch (err) {
       stats.unreadable += 1;
+      trackPath(file.originalName);
       log(`[WARN] Could not read ${file.originalName}: ${err.message}`);
       continue;
     }
@@ -131,6 +141,7 @@ export async function loadSources({ files, readFile, log = () => {}, includeTest
     if (/\.zip$/i.test(file.originalName)) {
       try {
         const { entries, skipped } = readZip(buf);
+        for (const entry of skipped) trackPath(entry.name);
         log(`Extracted ${entries.length} file(s) from ${file.originalName}`);
         stats.tooLarge += skipped.filter((s) => /large/.test(s.reason)).length;
         if (skipped.length) log(`[WARN] Skipped ${skipped.length} entr${skipped.length === 1 ? 'y' : 'ies'} in ${file.originalName} (${skipped[0].reason})`);
@@ -181,5 +192,5 @@ export async function loadSources({ files, readFile, log = () => {}, includeTest
     }
   }
 
-  return { sources, manifests, stats, smartError };
+  return { sources, manifests, stats, smartError, ambiguousPaths };
 }

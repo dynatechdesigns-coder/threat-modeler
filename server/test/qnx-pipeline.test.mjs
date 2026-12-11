@@ -5,7 +5,8 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { loadSources } from '../src/services/scanner/agent/fileLoader.js';
 import { runStaticRules } from '../src/services/scanner/agent/staticRules.js';
-import { compareScans } from '../src/services/compare.js';
+import { compareScans, compareVerifiedScans } from '../src/services/compare.js';
+import { createAgentScanner } from '../src/services/scanner/agent/index.js';
 
 const serverDir = path.dirname(fileURLToPath(import.meta.url));
 const actionDir = path.join(serverDir, '..', '..', 'action');
@@ -73,4 +74,52 @@ test('original two-finding demo still compares 2 fixed, 0 new', async () => {
   assert.equal(out.fixed.length, 2);
   assert.equal(out.added.length, 0);
   assert.equal(out.remaining.length, 0);
+});
+
+const agent = createAgentScanner({ fetchImpl: async () => { throw new Error('Unexpected network request'); } });
+
+async function webScan(entries) {
+  const files = entries.map(([originalName], key) => ({ originalName, key }));
+  const result = await agent.scan({ files, readFile: async (key) => Buffer.from(entries[key][1]), ai: false });
+  return { status: 'completed', ...result };
+}
+
+test('web verification keeps a dependency-only scan but cannot verify a QNX source baseline', async () => {
+  const baseline = await webScan([['driver.c', readFixture('guardian-privilege.c')]]);
+  const rescan = await webScan([['package.json', '{}']]);
+  assert.deepEqual(rescan.ruleCoverage, []);
+  assert.deepEqual(rescan.findings, []);
+  assert.equal(compareScans(baseline, rescan).fixed.length, 2);
+  const verification = compareVerifiedScans(baseline, rescan);
+  assert.equal(verification.fixed.length, 0);
+  assert.deepEqual(verification.notVerifiable, baseline.findings);
+});
+
+test('web verification distinguishes fixed, still open, newly reported and unverified findings', async () => {
+  const flagged = readFixture('guardian-ability.c');
+  const clean = readFixture('guardian-ability-fixed.c');
+  const baseline = await webScan(['fixed.c', 'open.c', 'missing.c', 'skipped.c', 'duplicate.c'].map((name) => [name, flagged]));
+  const rescan = await webScan([
+    ['fixed.c', clean], ['open.c', flagged], ['new.c', flagged], ['renamed.c', clean],
+    ['skipped.c', Buffer.alloc(400 * 1024, 32)], ['duplicate.c', clean], ['duplicate.c', clean],
+  ]);
+  const verification = compareVerifiedScans(baseline, rescan);
+  assert.deepEqual(verification.fixed.map((f) => f.file), ['fixed.c']);
+  assert.deepEqual(verification.remaining.map((f) => f.file), ['open.c']);
+  assert.deepEqual(verification.added.map((f) => f.file), ['new.c']);
+  assert.deepEqual(verification.notVerifiable.map((f) => f.file), ['duplicate.c', 'missing.c', 'skipped.c']);
+});
+
+test('web verification does not infer fix coverage from legacy reports, AI, OSV or failed scans', async () => {
+  const baseline = await webScan([['driver.c', readFixture('guardian-ability.c')]]);
+  baseline.findings.push(
+    { title: 'AI finding', source: 'ai', file: 'driver.c', severity: 'low' },
+    { title: 'Advisory', source: 'osv', file: 'package.json', severity: 'low' },
+  );
+  const rescan = await webScan([['driver.c', readFixture('guardian-ability-fixed.c')], ['package.json', '{}']]);
+  const verification = compareVerifiedScans(baseline, rescan);
+  assert.equal(verification.fixed.length, 1);
+  assert.deepEqual(verification.notVerifiable.map((f) => f.source), ['ai', 'osv']);
+  assert.equal(compareVerifiedScans(baseline, { ...rescan, ruleCoverage: undefined }).notVerifiable.length, 3);
+  assert.equal(compareVerifiedScans(baseline, { ...rescan, status: 'failed' }), null);
 });

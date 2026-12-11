@@ -1,5 +1,5 @@
 import { loadSources } from './fileLoader.js';
-import { runStaticRules } from './staticRules.js';
+import { MAX_RULE_LINE_LENGTH, runStaticRules } from './staticRules.js';
 import { scanDependencies } from './osv.js';
 import { reviewWithAI } from './llmAnalyzer.js';
 import { buildSummary } from './aiSummary.js';
@@ -46,7 +46,7 @@ export function createAgentScanner({ config = {}, fetchImpl = globalThis.fetch }
 
       log(`$ threat-agent scan (${files.length} upload${files.length === 1 ? '' : 's'})`);
       log('Reading uploaded files...');
-      const { sources, manifests, stats, smartError } = await loadSources({ files, readFile, log, includeTests: cfg.includeTests });
+      const { sources, manifests, stats, smartError, ambiguousPaths } = await loadSources({ files, readFile, log, includeTests: cfg.includeTests });
 
       if (sources.length === 0 && manifests.length === 0) {
         throw new Error(smartError || 'No scannable source files found. Upload code files or a .zip of your project.');
@@ -92,9 +92,14 @@ export function createAgentScanner({ config = {}, fetchImpl = globalThis.fetch }
         }
       }
 
-      const findings = [...staticFindings, ...depFindings, ...aiFindings]
-        .sort((a, b) => ORDER[a.severity] - ORDER[b.severity] || a.file.localeCompare(b.file) || a.line - b.line)
-        .slice(0, MAX_FINDINGS);
+      const rankedFindings = [...staticFindings, ...depFindings, ...aiFindings]
+        .sort((a, b) => ORDER[a.severity] - ORDER[b.severity] || a.file.localeCompare(b.file) || a.line - b.line);
+      const findings = rankedFindings.slice(0, MAX_FINDINGS);
+      const truncatedRulePaths = new Set(rankedFindings.slice(MAX_FINDINGS).filter((f) => f.source === 'rule').map((f) => f.file));
+      const ruleCoverage = sources
+        .filter(({ path, lines }) => path.length <= 1024 && !ambiguousPaths.has(path) && !truncatedRulePaths.has(path)
+          && lines.every((line) => line.length <= MAX_RULE_LINE_LENGTH))
+        .map(({ path }) => path);
 
       for (const f of findings.filter((x) => x.severity === 'critical' || x.severity === 'high').slice(0, 12)) {
         log(`[${f.severity.toUpperCase()}] ${f.title} (${f.file}:${f.line})`);
@@ -110,7 +115,7 @@ export function createAgentScanner({ config = {}, fetchImpl = globalThis.fetch }
         `[DONE] ${findings.length} finding(s): ${count('critical')} critical, ${count('high')} high, ${count('medium')} medium, ${count('low')} low`
       );
 
-      return { findings, logs, aiSummary };
+      return { findings, logs, aiSummary, ruleCoverage };
     },
   };
 }

@@ -19,7 +19,7 @@ async function findOwned(req) {
 
 export const listScans = asyncHandler(async (req, res) => {
   const reports = await ScanReport.find({ user: req.user._id })
-    .select('-findings -logs')
+    .select('-findings -logs -ruleCoverage')
     .sort({ createdAt: -1 })
     .limit(100);
   res.json({ reports });
@@ -46,6 +46,9 @@ export const updateScan = asyncHandler(async (req, res) => {
     throw new ApiError(403, 'Cannot modify result data on shared reports.');
   }
 
+  if (report.baseline && status && status !== report.status) {
+    throw new ApiError(409, 'Verification status is set by the source scanner. Use the scan trigger to retry.');
+  }
   if (status) report.status = status;
   if (resultData && !report.shareToken) report.resultData = resultData;
 
@@ -93,6 +96,7 @@ export function toPublicDemoReport(doc) {
   delete out.user;
   delete out.shareToken;
   delete out.__v;
+  delete out.ruleCoverage;
   out.files = (out.files || []).map((f) => ({
     originalName: f.originalName,
     size: f.size,

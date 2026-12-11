@@ -1,4 +1,5 @@
 import { suggestFix } from './fixes.js';
+import { compareVerifiedScans } from './compare.js';
 
 // A small PDF writer with no dependencies. It runs in the browser, so reports can be downloaded as a real PDF even on a
 // phone and even offline. Text only (built-in Helvetica and Courier), A4, automatic page breaks.
@@ -176,12 +177,34 @@ class Doc {
 const dateText = (d) => (d ? new Date(d).toISOString().slice(0, 10) : '');
 
 /** Builds the PDF (as bytes) for a completed scan report. */
-export function buildReportPdf(report) {
+export function buildReportPdf(report, baseline) {
   const doc = new Doc(`Dynatech Guardian security report - ${report.name}`);
 
   doc.paragraph('Threat Report', { font: 'bold', size: 22, lead: 1.2 });
   doc.paragraph(report.name, { font: 'bold', size: 12, color: MUTED });
+  if (report.status && report.status !== 'completed') {
+    doc.paragraph(`Scan status: ${report.status}. No completed source scan is available.`, { size: 10 });
+    return doc.build();
+  }
   doc.paragraph(`Scan finished: ${dateText(report.completedAt) || 'n/a'}`, { size: 9, color: MUTED });
+  if (Array.isArray(report.ruleCoverage)) {
+    doc.paragraph(`${report.ruleCoverage.length} source files eligible for static-rule verification.`, { size: 9, color: MUTED });
+  } else if (report.resultData) {
+    doc.paragraph('This report has an AI threat matrix with no recorded source coverage.', { size: 9, color: MUTED });
+  }
+  if (report.baseline) {
+    const comparison = compareVerifiedScans(baseline, report);
+    doc.paragraph('Fix & Verify', { font: 'bold', size: 11 });
+    if (comparison) {
+      const { fixed, remaining, added, notVerifiable } = comparison;
+      doc.paragraph(`${fixed.length} fixed, ${remaining.length} still open, ${added.length} newly reported, ${notVerifiable.length} not verifiable.`, { size: 9 });
+      for (const finding of notVerifiable) {
+        doc.paragraph(`${finding.title}${finding.file ? ` - ${finding.file}` : ''}`, { size: 9, color: MUTED, indent: 14 });
+      }
+    } else {
+      doc.paragraph('Verification results are unavailable. Open Compare to check the linked baseline.', { size: 9, color: MUTED });
+    }
+  }
   doc.gap(10);
 
   // Risk score and counts
@@ -285,8 +308,8 @@ export function buildReportPdf(report) {
 }
 
 /** Starts a browser download of the report PDF. */
-export function downloadReportPdf(report) {
-  const bytes = buildReportPdf(report);
+export function downloadReportPdf(report, baseline) {
+  const bytes = buildReportPdf(report, baseline);
   const blob = new Blob([bytes], { type: 'application/pdf' });
   const url = URL.createObjectURL(blob);
   const safe = String(report.name || 'report').replace(/[^a-z0-9]+/gi, '-').replace(/^-|-$/g, '').slice(0, 50) || 'report';

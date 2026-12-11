@@ -10,6 +10,7 @@ import { sampleReport } from '../data/sampleReport.js';
 import { SEVERITIES, SEVERITY_META } from '../lib/severity.js';
 import { suggestFix } from '../lib/fixes.js';
 import { downloadReportPdf } from '../lib/pdf.js';
+import { compareVerifiedScans } from '../lib/compare.js';
 import SeverityBadge from '../components/ui/SeverityBadge.jsx';
 import SeverityChart from '../components/charts/SeverityChart.jsx';
 import AttackPathTracer from '../components/report/AttackPathTracer.jsx';
@@ -207,6 +208,9 @@ export default function ThreatReport({ shared = false }) {
   const sharedQuery = useGetSharedReportQuery(token, { skip: !shared });
   const { data, error } = shared ? sharedQuery : owned;
   const report = isDemo ? sampleReport : data;
+  const baselineId = !shared && report?.status === 'completed' ? report.baseline : undefined;
+  const { currentData: baseline } = useGetScanQuery(baselineId, { skip: !baselineId });
+  const verification = compareVerifiedScans(baseline, report);
 
   const findings = useMemo(() => {
     if (!report) return [];
@@ -248,6 +252,15 @@ export default function ThreatReport({ shared = false }) {
 
   if (error) return <p className="text-sm text-red-400">{getErrorMessage(error)}</p>;
   if (!report) return <Loader2 className="h-6 w-6 animate-spin text-cyan-400" />;
+  if (!isDemo && !shared && report.status !== 'completed') {
+    return (
+      <div>
+        <h1 className="text-2xl font-semibold text-white">Threat Report</h1>
+        <p className="mt-2 text-sm text-slate-400">{report.error || 'The source scan has not completed.'}</p>
+        <Link className="btn-ghost mt-4" to={`/scans/${report._id}`}>View scan status</Link>
+      </div>
+    );
+  }
 
   // Only the demo and public repositories can be fetched again; uploads are deleted after the scan.
   const canRescan =
@@ -276,6 +289,17 @@ export default function ThreatReport({ shared = false }) {
           </p>
           {rescanError && <p className="mt-1 text-xs text-red-400">{rescanError}</p>}
           {isDemo && <p className="mt-1 text-xs text-cyan-400">Sample data for previewing the report layout.</p>}
+          {Array.isArray(report.ruleCoverage) && (
+            <p className="mt-1 text-xs text-slate-400">{report.ruleCoverage.length} source files eligible for static-rule verification.</p>
+          )}
+          {report.resultData && !Array.isArray(report.ruleCoverage) && (
+            <p className="mt-1 text-xs text-amber-300">This report has an AI threat matrix with no recorded source coverage.</p>
+          )}
+          {verification && (
+            <p className="mt-1 text-xs text-slate-400">
+              {verification.fixed.length} fixed, {verification.remaining.length} still open, {verification.added.length} newly reported, {verification.notVerifiable.length} not verifiable.
+            </p>
+          )}
         </div>
         <div className="flex flex-wrap items-center gap-3">
           {!isDemo && !shared && (
@@ -296,7 +320,7 @@ export default function ThreatReport({ shared = false }) {
               <ShareControl report={report} />
             </>
           )}
-          <button className="btn-ghost" onClick={() => downloadReportPdf(report)}>
+          <button className="btn-ghost" onClick={() => downloadReportPdf(report, baseline)}>
             <Download className="h-4 w-4" /> Download PDF
           </button>
           <div className="card px-5 py-3 text-right">

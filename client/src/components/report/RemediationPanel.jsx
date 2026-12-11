@@ -4,7 +4,6 @@ import ReactDiffViewer from 'react-diff-viewer-continued';
 import { Check, Copy, Loader2, Sparkles } from 'lucide-react';
 import { useRescanMutation } from '../../features/scans/scansApi.js';
 import { getErrorMessage } from '../../lib/errors.js';
-import { getRemediationPatchViaFirebase } from '../../lib/aiRemediation.js';
 
 // Human-in-the-loop AI fix for one finding: asks Gemini for a patch, shows it
 // side by side against the saved snippet, and only on explicit confirmation
@@ -30,6 +29,7 @@ export default function RemediationPanel({ reportId, finding, canRescan }) {
     setRemediating(true);
     try {
       // Routed through Firebase AI Logic in the browser — no backend call.
+      const { getRemediationPatchViaFirebase } = await import('../../lib/aiRemediation.js');
       setPatch(await getRemediationPatchViaFirebase(finding));
     } catch (err) {
       setError(getErrorMessage(err));

@@ -26,6 +26,7 @@ export async function startScan(report, opts = {}) {
   report.completedAt = undefined;
   report.error = undefined;
   report.findings = [];
+  report.ruleCoverage = undefined;
   report.aiSummary = undefined;
   report.logs = [];
   await report.save();
@@ -74,6 +75,7 @@ export async function executeScan(reportId, { onComplete } = {}) {
     await chain;
 
     const summary = summarize(result.findings);
+    await purgeUploads(reportId, report.files);
     await ScanReport.updateOne(
       { _id: reportId },
       {
@@ -83,21 +85,21 @@ export async function executeScan(reportId, { onComplete } = {}) {
           summary,
           riskScore: calcRiskScore(summary),
           ...(result.aiSummary ? { aiSummary: result.aiSummary } : {}),
+          ...(result.ruleCoverage ? { ruleCoverage: result.ruleCoverage } : {}),
           status: 'completed',
           completedAt: new Date(),
         },
         $unset: { error: 1 },
       }
     );
-    await purgeUploads(reportId, report.files);
     await notifyDone(onComplete, reportId);
   } catch (err) {
     await chain;
+    await purgeUploads(reportId, report.files);
     await ScanReport.updateOne(
       { _id: reportId },
       { $set: { status: 'failed', error: err.message, completedAt: new Date() } }
     );
-    await purgeUploads(reportId, report.files);
     await notifyDone(onComplete, reportId);
   }
 }

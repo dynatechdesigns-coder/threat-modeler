@@ -128,6 +128,22 @@ export function compareScans(older, newer) {
   };
 }
 
+/** Compare stored web reports using the later scan's recorded source coverage. */
+export function compareVerifiedScans(older, newer) {
+  if (older?.status !== 'completed' || newer?.status !== 'completed') return null;
+
+  const result = compareScans(older, newer);
+  const covered = new Set((newer.ruleCoverage || []).map(normFile));
+  const fixed = [];
+  const notVerifiable = [];
+  for (const finding of result.fixed) {
+    const isStaticRule = finding.source === 'rule' || (!finding.source && hasRuleId(finding));
+    const group = isStaticRule && covered.has(normFile(finding.file)) ? fixed : notVerifiable;
+    group.push(finding);
+  }
+  return { ...result, fixed, notVerifiable };
+}
+
 /**
  * Picks sensible defaults from the list of reports: the later scan (the one given, or the newest finished one) and the
  * scan before it, preferring one with the same name.

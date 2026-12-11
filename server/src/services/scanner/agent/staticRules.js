@@ -774,6 +774,7 @@ const RULES = [
 ];
 
 const isComment = (t) => t.startsWith('//') || t.startsWith('#') || t.startsWith('/*') || t.startsWith('*') || t.startsWith('<!--');
+export const MAX_RULE_LINE_LENGTH = 2000;
 
 /** Deterministic pattern checks. Fast, free, and the same result every time. */
 export function runStaticRules(sources) {
@@ -791,7 +792,7 @@ export function runStaticRules(sources) {
 
     for (let i = 0; i < src.lines.length; i++) {
       const line = src.lines[i];
-      if (line.length > 2000) continue; // minified or generated
+      if (line.length > MAX_RULE_LINE_LENGTH) continue; // minified or generated
       if (isComment(line.trimStart())) continue;
       if (DOC_EXTS.has(src.ext)) {
         // Text inside <pre> and <code> blocks on a documentation page is an example, not code that runs.

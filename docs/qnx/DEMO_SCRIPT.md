@@ -20,8 +20,9 @@ explicit argv). Note: "examples to adapt, not auto-patches."
 
 ## 1:30–2:30 — Fix & Verify
 
-Do: Threat Report → Verify Fix → upload `action/guardian-test-fixed.c` →
-Quick scan. Land on Compare.
+Do: Copy `action/guardian-test-fixed.c` to a scratch folder as `guardian-test.c`.
+Then select Threat Report → Verify Fix, upload the corrected copy, and run
+Quick Scan. Land on Compare.
 Show: **2 fixed, 0 new, 0 remaining; risk 8 → 0.** Say: "matched by rule
 identity, so moved lines can't fake a new finding."
 
@@ -29,8 +30,9 @@ identity, so moved lines can't fake a new finding."
 
 Do: Code Vault → upload `action/guardian-ability.c` → 1 finding
 (`qnx-ability-priv-grant`, CWE-269: ALLOW + ABLE_PRIV in one specification).
-Then Verify Fix → `action/guardian-ability-fixed.c` → 0 findings (DENY
-wins, only the needed I/O ability allowed).
+Then Verify Fix with a scratch copy of `action/guardian-ability-fixed.c`
+named `guardian-ability.c` → 0 findings (DENY wins, only the needed I/O
+ability allowed).
 Say: "Static-analysis fixtures, not QNX-compiled — the compiled pair stays
 the main demo."
 

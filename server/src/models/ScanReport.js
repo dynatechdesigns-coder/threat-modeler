@@ -57,6 +57,7 @@ const scanReportSchema = new mongoose.Schema(
     },
     files: [fileSchema],
     findings: [findingSchema],
+    ruleCoverage: { type: [String], default: undefined }, // source paths eligible for static-rule verification
     summary: {
       critical: { type: Number, default: 0 },
       high: { type: Number, default: 0 },

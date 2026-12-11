@@ -43,3 +43,18 @@ test('a very long report spans several pages and still works with no findings', 
   assert.ok(pages > 5);
   assert.ok(buildReportPdf({ name: 'x', findings: [] }).length > 500);
 });
+
+test('verification PDFs count only findings with matching source coverage as fixed', () => {
+  const baseline = { ...report, status: 'completed', findings: report.findings.map((finding) => ({ ...finding, source: 'rule' })) };
+  const rescan = { ...report, status: 'completed', baseline: 'baseline-1', ruleCoverage: ['a.js'], findings: [] };
+  const text = Buffer.from(buildReportPdf(rescan, baseline)).toString('latin1');
+  assert.match(text, /1 fixed, 0 still open, 0 newly reported, 1 not verifiable/);
+  assert.match(text, /q\.py/);
+});
+
+test('failed PDFs show scan status without a risk score or verification result', () => {
+  const failed = { ...report, status: 'failed', baseline: 'baseline-1', findings: [] };
+  const text = Buffer.from(buildReportPdf(failed, { ...report, status: 'completed' })).toString('latin1');
+  assert.match(text, /Scan status: failed/);
+  assert.doesNotMatch(text, /RISK SCORE|Fix & Verify/);
+});
