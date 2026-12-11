@@ -1,0 +1,6 @@
+type logger_t;
+
+allow logger_t self:ability {
+    nonroot
+    io:0-1
+};

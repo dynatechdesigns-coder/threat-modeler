@@ -113,6 +113,14 @@ function FindingCard({ finding, reportId, showRemediate, canRescan, open, onTogg
             <ExpandableBlock clamp={(finding.description?.length || 0) > 350}>
               <p className="break-words text-slate-300">{finding.description}</p>
             </ExpandableBlock>
+            {finding.qnxEvidence && (
+              <p className="mt-2 break-words text-xs text-slate-400">
+                QNX policy evidence <code>{finding.qnxEvidence.policyFile}:{finding.qnxEvidence.policyLine}</code>
+                {' · '}{finding.qnxEvidence.processType}{' · Mapping '}
+                <code>{finding.qnxEvidence.mappingFile}</code>
+                {' · '}{finding.qnxEvidence.confidence} confidence in the declared relationship
+              </p>
+            )}
           </div>
           {finding.snippet && (
             <div>

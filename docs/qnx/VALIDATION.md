@@ -58,7 +58,25 @@ node bin/guardian.mjs sdk --compile ..\action\guardian-test.c --target gcc_ntox8
 
 The CLI reported `qcc exit code: 0` for `gcc_ntox86_64` and removed the
 temporary output. The binary was never executed. The CLI detected
-`secpolcompile.exe` on `PATH`. Policy compilation remains unverified.
+`secpolcompile.exe` on `PATH`. The separate host-side policy check below
+used that executable directly.
+
+## Windows host policy compilation
+
+The integration checkpoint ran the installed QNX SDP 8.0 Windows host
+`secpolcompile.exe -o <temporary-output> <policy-file>` against each fixture.
+The command wrote an immutable binary policy for each input. See the
+[QNX secpolcompile reference](https://qnx.com/developers/docs/8.0/com.qnx.doc.neutrino.utilities/topic/s/secpolcompile.html).
+
+| Input under `action/qnx-correlation/` | Exit code | Output size |
+|---|---:|---:|
+| `before/policy/driver.secpol` | 0 | 256 bytes |
+| `after/policy/driver.secpol` | 0 | 256 bytes |
+| `unrelated/policy/driver.secpol` | 0 | 256 bytes |
+
+The temporary binaries were deleted after the check. No policy was applied
+to a QNX target. Compilation validates the fixture policy files. Guardian's
+source-to-policy mapping and target behavior still require separate review.
 
 ## Limitations
 

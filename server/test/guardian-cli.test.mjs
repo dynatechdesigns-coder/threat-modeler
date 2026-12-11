@@ -55,7 +55,9 @@ test('verify compares a fixed re-scan against a saved baseline', async (t) => {
   const s = await run(['scan', path.join(actionDir, 'guardian-privilege.c'), '--save-baseline', baseline]);
   assert.equal(s.code, 2);
   assert.ok(JSON.parse(fs.readFileSync(baseline, 'utf8')).findings.length > 0);
-  const v = await run(['verify', path.join(actionDir, 'guardian-privilege-fixed.c'), '--baseline', baseline]);
+  const fixed = path.join(dir, 'guardian-privilege.c');
+  fs.copyFileSync(path.join(actionDir, 'guardian-privilege-fixed.c'), fixed);
+  const v = await run(['verify', fixed, '--baseline', baseline]);
   assert.equal(v.code, 0);
   assert.match(v.stderr, /Fixed: 2, remaining: 0, new: 0/);
 });
@@ -103,12 +105,62 @@ test('verify compares a scannable fixed fixture alongside unsupported and skippe
   const scan = await run(['scan', path.join(actionDir, 'guardian-privilege.c'), '--save-baseline', baseline]);
   assert.equal(scan.code, 2);
 
-  const fixed = path.join(actionDir, 'guardian-privilege-fixed.c');
+  const fixed = path.join(dir, 'guardian-privilege.c');
+  fs.copyFileSync(path.join(actionDir, 'guardian-privilege-fixed.c'), fixed);
   const v = await run(['verify', markdown, testSource, fixed, '--baseline', baseline, '--json']);
   assert.equal(v.code, 0);
   const { fixed: fixedCount, remaining, added } = JSON.parse(v.stdout);
   assert.deepEqual({ fixed: fixedCount, remaining, added }, { fixed: 2, remaining: 0, added: 0 });
   assert.match(v.stderr, /skipped 1 file/);
+});
+
+test('CLI correlates full project paths and treats missing policy evidence as not verifiable', async (t) => {
+  const dir = mkScratch(t);
+  const baseline = path.join(dir, 'baseline.json');
+  const before = path.join(actionDir, 'qnx-correlation', 'before');
+  const after = path.join(actionDir, 'qnx-correlation', 'after');
+  const id = 'qnx-policy-io-broader-than-request';
+  const scan = await run(['scan', before, '--save-baseline', baseline, '--json']);
+  assert.equal(scan.code, 2);
+  const finding = JSON.parse(scan.stdout).findings.find((item) => item.ruleId === id);
+  assert.equal(finding.file, 'src/driver.c');
+  assert.equal(finding.line, 4);
+  assert.equal(finding.qnxEvidence.policyFile, 'policy/driver.secpol');
+  assert.equal(finding.qnxEvidence.policyLine, 5);
+
+  const verified = await run(['verify', after, '--baseline', baseline, '--json']);
+  assert.equal(verified.code, 2);
+  const verifiedResult = JSON.parse(verified.stdout);
+  assert.deepEqual(verifiedResult.fixedFindings.map((item) => item.ruleId), [id]);
+  assert.equal(verifiedResult.remaining, 1);
+  assert.equal(verifiedResult.notVerifiable, 0);
+
+  fs.cpSync(after, path.join(dir, 'partial'), { recursive: true, filter: (item) => !item.endsWith('.secpol') });
+  const partial = await run(['verify', path.join(dir, 'partial'), '--baseline', baseline, '--json']);
+  assert.equal(partial.code, 2);
+  const partialResult = JSON.parse(partial.stdout);
+  assert.equal(partialResult.fixed, 0);
+  assert.deepEqual(partialResult.notVerifiableFindings.map((item) => item.ruleId), [id]);
+});
+
+test('CLI keeps same basenames in different directories distinct and rejects partial verification', async (t) => {
+  const dir = mkScratch(t);
+  const baseline = path.join(dir, 'baseline.json');
+  const before = path.join(dir, 'before');
+  const after = path.join(dir, 'after');
+  for (const root of [before, after]) fs.mkdirSync(path.join(root, 'sensor'), { recursive: true });
+  fs.mkdirSync(path.join(before, 'logger'));
+  for (const subdir of ['sensor', 'logger']) {
+    fs.copyFileSync(path.join(actionDir, 'guardian-ability.c'), path.join(before, subdir, 'driver.c'));
+  }
+  fs.copyFileSync(path.join(actionDir, 'guardian-ability-fixed.c'), path.join(after, 'sensor', 'driver.c'));
+  const scan = await run(['scan', before, '--save-baseline', baseline]);
+  assert.equal(scan.code, 2);
+  const result = await run(['verify', after, '--baseline', baseline, '--json']);
+  assert.equal(result.code, 2);
+  const verification = JSON.parse(result.stdout);
+  assert.deepEqual(verification.fixedFindings.map((item) => item.file), ['sensor/driver.c']);
+  assert.deepEqual(verification.notVerifiableFindings.map((item) => item.file), ['logger/driver.c']);
 });
 
 test('verify fails when issues remain', async (t) => {
@@ -141,6 +193,19 @@ test('scan ingests zip archives without executing them', async () => {
 test('verify refuses malformed baseline files', async () => {
   const r = await run(['verify', path.join(actionDir, 'guardian-test.c'), '--baseline', fileURLToPath(import.meta.url)]);
   assert.equal(r.code, 1);
+});
+
+test('verify does not confirm fixes against a legacy baseline without path coverage', async (t) => {
+  const dir = mkScratch(t);
+  const baseline = path.join(dir, 'legacy.json');
+  const corrected = path.join(dir, 'guardian-ability.c');
+  fs.copyFileSync(path.join(actionDir, 'guardian-ability-fixed.c'), corrected);
+  const scan = await run(['scan', path.join(actionDir, 'guardian-ability.c'), '--json']);
+  assert.equal(scan.code, 2);
+  fs.writeFileSync(baseline, scan.stdout);
+  const result = await run(['verify', corrected, '--baseline', baseline, '--json']);
+  assert.equal(result.code, 2);
+  assert.equal(JSON.parse(result.stdout).notVerifiable, 1);
 });
 
 test('oversized files are skipped with a warning, not scanned', async (t) => {

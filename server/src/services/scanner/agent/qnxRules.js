@@ -3,7 +3,7 @@
 // { id, title, severity, category, cwe, exts, re, when?, description, recommendation }.
 // `when(line, ctx, match)` gets ctx = { i, lines, code, kind, path, ext, ... }.
 
-const C_LIKE = new Set(['c', 'cpp', 'h', 'hpp']);
+const C_LIKE = new Set(['c', 'cc', 'cpp', 'cxx', 'h', 'hpp']);
 
 export const QNX_EXTS = C_LIKE;
 

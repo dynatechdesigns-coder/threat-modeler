@@ -112,16 +112,17 @@ test('updateScan: an AI matrix cannot complete a failed verification', async (t)
 test('updateScan: ordinary report updates cannot create or overwrite source coverage', async (t) => {
   for (const ruleCoverage of [undefined, ['original.c']]) {
     const doc = ownedDoc();
-    Object.assign(doc, { status: 'completed', ruleCoverage });
+    Object.assign(doc, { status: 'completed', ruleCoverage, qnxCoverage: ruleCoverage && ['original binding'] });
     t.mock.method(ScanReport, 'findOne', ownerOnlyFindOne(doc));
     const { res, errors } = await run(updateScan, {
       params: { id: doc._id },
       user: { _id: doc.user },
-      body: { ruleCoverage: ['forged.c'], resultData: { ruleCoverage: ['forged.c'] } },
+      body: { ruleCoverage: ['forged.c'], qnxCoverage: ['forged binding'], resultData: { ruleCoverage: ['forged.c'] } },
     });
     assert.deepEqual(errors, []);
     assert.equal(res.statusCode, 200);
     assert.deepEqual(res.body.scan.ruleCoverage, ruleCoverage);
+    assert.deepEqual(res.body.scan.qnxCoverage, ruleCoverage && ['original binding']);
     assert.equal(doc.saved, true);
     t.mock.restoreAll();
   }
@@ -163,13 +164,14 @@ test('executeScan stores server coverage with completion and leaves it unset on 
   const doc = { _id: 'report-1', files: [], mode: 'quick' };
   t.mock.method(ScanReport, 'findById', async () => doc);
   const writes = t.mock.method(ScanReport, 'updateOne', async () => ({}));
-  const scanner = t.mock.method(getScanner(), 'scan', async () => ({ findings: [], ruleCoverage: ['driver.c'] }));
+  const scanner = t.mock.method(getScanner(), 'scan', async () => ({ findings: [], ruleCoverage: ['driver.c'], qnxCoverage: ['recorded binding'] }));
 
   await executeScan(doc._id);
   const completed = writes.mock.calls.at(-1).arguments[1].$set;
   assert.equal(completed.status, 'completed');
   const stored = new ScanReport({ name: 'Source review', ...completed });
   assert.deepEqual(stored.toJSON().ruleCoverage, ['driver.c']);
+  assert.deepEqual(stored.toJSON().qnxCoverage, ['recorded binding']);
   assert.equal(new ScanReport({ name: 'Older report' }).toJSON().ruleCoverage, undefined);
 
   scanner.mock.mockImplementation(async () => { throw new Error('Source unavailable'); });
@@ -178,6 +180,7 @@ test('executeScan stores server coverage with completion and leaves it unset on 
   assert.equal(failed.status, 'failed');
   assert.equal(failed.error, 'Source unavailable');
   assert.equal(failed.ruleCoverage, undefined);
+  assert.equal(failed.qnxCoverage, undefined);
 });
 
 test('updateScan: user B cannot update user A report (404, nothing saved)', async () => {

@@ -58,3 +58,12 @@ test('failed PDFs show scan status without a risk score or verification result',
   assert.match(text, /Scan status: failed/);
   assert.doesNotMatch(text, /RISK SCORE|Fix & Verify/);
 });
+
+test('correlation PDFs preserve both source and related policy locations', () => {
+  const findings = [{ ...report.findings[0], file: 'src/driver.c', line: 4, qnxEvidence: {
+    policyFile: 'policy/driver.secpol', policyLine: 5, mappingFile: 'guardian-qnx.json', processType: 'sensor_t', confidence: 'high',
+  } }];
+  const text = Buffer.from(buildReportPdf({ ...report, findings })).toString('latin1');
+  assert.match(text, /src\/driver\.c:4/);
+  assert.match(text, /policy\/driver\.secpol:5 - sensor_t - mapping guardian-qnx\.json/);
+});

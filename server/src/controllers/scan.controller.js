@@ -19,7 +19,7 @@ async function findOwned(req) {
 
 export const listScans = asyncHandler(async (req, res) => {
   const reports = await ScanReport.find({ user: req.user._id })
-    .select('-findings -logs -ruleCoverage')
+    .select('-findings -logs -ruleCoverage -qnxCoverage')
     .sort({ createdAt: -1 })
     .limit(100);
   res.json({ reports });
@@ -97,6 +97,7 @@ export function toPublicDemoReport(doc) {
   delete out.shareToken;
   delete out.__v;
   delete out.ruleCoverage;
+  delete out.qnxCoverage;
   out.files = (out.files || []).map((f) => ({
     originalName: f.originalName,
     size: f.size,

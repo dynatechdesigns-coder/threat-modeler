@@ -1,0 +1,6 @@
+type sensor_t;
+
+allow sensor_t self:ability {
+    nonroot
+    io:0-1
+};

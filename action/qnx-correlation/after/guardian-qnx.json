@@ -1,0 +1,3 @@
+{
+  "bindings": [{ "source": "src/driver.c", "policy": "policy/driver.secpol", "type": "sensor_t" }]
+}

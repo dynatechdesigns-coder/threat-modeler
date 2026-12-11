@@ -275,6 +275,10 @@ export function buildReportPdf(report, baseline) {
     if (f.file) {
       doc.paragraph(`${f.file}${f.line ? `:${f.line}` : ''}`, { font: 'mono', size: 8, color: MUTED });
     }
+    if (f.qnxEvidence) {
+      const { policyFile, policyLine, processType, mappingFile } = f.qnxEvidence;
+      doc.paragraph(`QNX policy evidence ${policyFile}:${policyLine} - ${processType} - mapping ${mappingFile}`, { size: 8, color: MUTED });
+    }
     doc.gap(3);
     if (f.description) doc.paragraph(f.description, { size: 9.5 });
     if (f.snippet) {

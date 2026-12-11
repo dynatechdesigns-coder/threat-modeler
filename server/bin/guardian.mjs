@@ -2,7 +2,7 @@
 // Dynatech Guardian local QNX workflow CLI (host-side, local-first).
 //
 // Reuses the exact Guardian scanner engines (runStaticRules incl. QNX_RULES
-// and QNX_SECPOL_RULES, fileLoader, compareScans): no duplicate detectors.
+// and QNX_SECPOL_RULES, fileLoader, compareVerifiedScans): no duplicate detectors.
 // Default operation is entirely local: source files are read from disk,
 // never uploaded, and the production API is never called.
 //
@@ -12,14 +12,14 @@
 //   guardian sdk [--compile PATH...] [--target TRIPLE]
 //
 // Exit codes (CI-compatible): 0 = clean (scan: no findings; verify: nothing
-// remaining or added), 2 = findings remain (scan) or baseline issues remain
-// or new ones appeared (verify), 1 = usage, I/O, or SDK error.
+// remaining, added, or unverified), 2 = findings remain or verification is
+// incomplete, 1 = usage, I/O, or SDK error.
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { loadSources } from '../src/services/scanner/agent/fileLoader.js';
-import { runStaticRules } from '../src/services/scanner/agent/staticRules.js';
-import { compareScans } from '../src/services/compare.js';
+import { loadSources, QNX_MAPPING_NAME } from '../src/services/scanner/agent/fileLoader.js';
+import { analyzeStaticScan } from '../src/services/scanner/agent/staticScan.js';
+import { compareVerifiedScans } from '../src/services/compare.js';
 
 const CODE_EXTS = new Set(['c', 'cc', 'cpp', 'cxx', 'h', 'hpp', 'secpol']);
 const MAX_WALK_ENTRIES = 5000;
@@ -75,6 +75,7 @@ function parseArgs(argv) {
  *  build/dependency directories, caps total entries. Returns [{ key, path }]. */
 async function collectFiles(inputs) {
   const files = [];
+  const roots = [];
   const seen = new Set();
   const addFile = (abs) => {
     const key = path.resolve(abs);
@@ -85,9 +86,10 @@ async function collectFiles(inputs) {
   const walk = async (abs, depth) => {
     const st = await fs.lstat(abs);
     if (st.isSymbolicLink()) return;
+    if (depth === 0) roots.push(st.isDirectory() ? abs : path.dirname(abs));
     if (st.isFile()) {
       const ext = abs.split('.').pop().toLowerCase();
-      if (CODE_EXTS.has(ext) || /\.zip$/i.test(abs)) addFile(abs);
+      if (CODE_EXTS.has(ext) || /\.zip$/i.test(abs) || path.basename(abs) === QNX_MAPPING_NAME) addFile(abs);
       return;
     }
     if (!st.isDirectory() || depth > 25) return;
@@ -103,22 +105,30 @@ async function collectFiles(inputs) {
   for (const input of inputs) {
     await walk(path.resolve(input), 0);
   }
-  return files;
+  let root = roots[0];
+  for (const inputRoot of roots.slice(1)) {
+    while (true) {
+      const relative = path.relative(root, inputRoot);
+      if (relative !== '..' && !relative.startsWith(`..${path.sep}`) && !path.isAbsolute(relative)) break;
+      const parent = path.dirname(root);
+      if (parent === root) throw new Error('Use inputs on the same filesystem root to preserve relative paths.');
+      root = parent;
+    }
+  }
+  return files.map(({ key, path: filePath }) => ({ key, originalName: path.relative(root, filePath).split(path.sep).join('/'), storage: 'local' }));
 }
 
 async function loadLocalSources(files, includeTests) {
-  const byKey = new Map();
-  for (const f of files) byKey.set(f.key, await fs.readFile(f.key));
-  const inputs = files.map((f) => ({ key: f.key, originalName: path.basename(f.path), storage: 'local' }));
-  const { sources, stats, smartError } = await loadSources({
-    files: inputs,
-    readFile: async (key) => byKey.get(key),
+  const loaded = await loadSources({
+    files,
+    readFile: (key) => fs.readFile(key),
     includeTests,
     log: (msg) => console.error(`[guardian] ${msg}`),
   });
+  const { stats } = loaded;
   const skipped = (stats.tooLarge || 0) + (stats.unreadable || 0) + (stats.tests || 0);
   if (skipped > 0) console.error(`[guardian] skipped ${skipped} file(s) (oversized, unreadable, or test files; see --include-tests).`);
-  return { sources, stats, smartError };
+  return loaded;
 }
 
 function toJson(findings) {
@@ -126,6 +136,7 @@ function toJson(findings) {
     ruleId: f.ruleId || null, title: f.title, severity: f.severity,
     category: f.category, cwe: f.cwe || null, file: f.file, line: f.line,
     snippet: f.snippet || null, source: f.source || 'rule',
+    ...(f.qnxEvidence ? { qnxEvidence: f.qnxEvidence, description: f.description, recommendation: f.recommendation } : {}),
   }));
 }
 
@@ -139,26 +150,32 @@ function printHuman(findings) {
     console.error('No findings. Static analysis only: a clean scan is not proof of security.');
     return;
   }
-  for (const f of findings) console.error(`- [${f.severity}] ${f.ruleId || 'rule'} ${f.file}:${f.line} — ${f.title}`);
+  for (const f of findings) {
+    console.error(`- [${f.severity}] ${f.ruleId || 'rule'} ${f.file}:${f.line} — ${f.title}`);
+    if (f.qnxEvidence) {
+      const { policyFile, policyLine, mappingFile, processType } = f.qnxEvidence;
+      console.error(`  Policy ${policyFile}:${policyLine} · ${processType} · mapping ${mappingFile}\n  ${f.description}`);
+    }
+  }
 }
 
 /** scan: static rules over code (+ policy) sources. */
 async function cmdScan(opts, onlyPolicy) {
   if (!opts.paths.length) { console.error('scan needs at least one PATH.'); usage(); }
   const collected = await collectFiles(opts.paths);
-  let { sources, smartError } = await loadLocalSources(collected, opts.includeTests);
-  if (onlyPolicy) sources = sources.filter((s) => s.ext === 'secpol');
-  if (!sources.length) {
-    if (smartError) console.error(`[guardian] ${smartError}`);
+  const loaded = await loadLocalSources(collected, opts.includeTests);
+  if (onlyPolicy) loaded.sources = loaded.sources.filter((s) => s.ext === 'secpol');
+  if (!loaded.sources.length) {
+    if (loaded.smartError) console.error(`[guardian] ${loaded.smartError}`);
     console.error(onlyPolicy ? 'No .secpol policy files found under the given paths.' : 'No scannable C/C++/policy files found under the given paths.');
     process.exit(1);
   }
-  const findings = runStaticRules(sources);
+  const { findings, ruleCoverage, qnxCoverage } = analyzeStaticScan(loaded);
   if (opts.json) console.log(JSON.stringify({ tool: 'guardian', command: onlyPolicy ? 'policy-check' : 'scan', findings: toJson(findings) }, null, 2));
   else printHuman(findings);
   if (opts.out) await writeOut(opts.out, JSON.stringify({ tool: 'guardian', findings: toJson(findings) }, null, 2));
   if (opts.saveBaseline) {
-    await writeOut(opts.saveBaseline, JSON.stringify({ tool: 'guardian', kind: 'baseline', createdAt: new Date().toISOString(), findings: toJson(findings) }, null, 2));
+    await writeOut(opts.saveBaseline, JSON.stringify({ tool: 'guardian', kind: 'baseline', createdAt: new Date().toISOString(), findings: toJson(findings), ruleCoverage, qnxCoverage }, null, 2));
   }
   process.exit(findings.length ? 2 : 0);
 }
@@ -176,19 +193,24 @@ async function cmdVerify(opts) {
   }
   if (!Array.isArray(baseline?.findings)) { console.error('Baseline file is not a Guardian report (missing findings array).'); process.exit(1); }
   const collected = await collectFiles(opts.paths);
-  const { sources } = await loadLocalSources(collected, opts.includeTests);
-  if (!sources.length) {
+  const loaded = await loadLocalSources(collected, opts.includeTests);
+  if (!loaded.sources.length) {
     throw new Error('Cannot verify: no scannable source files were loaded. Provide readable C/C++ or .secpol files, or a ZIP containing supported source files.');
   }
-  const current = runStaticRules(sources).map((f) => ({ ruleId: f.ruleId, title: f.title, severity: f.severity, category: f.category, cwe: f.cwe, file: f.file, line: f.line }));
-  const out = compareScans({ findings: baseline.findings }, { findings: current });
+  const { findings, ruleCoverage, qnxCoverage } = analyzeStaticScan(loaded);
+  const out = compareVerifiedScans(
+    { status: 'completed', findings: baseline.findings, ruleCoverage: Array.isArray(baseline.ruleCoverage) ? baseline.ruleCoverage : [] },
+    { status: 'completed', findings: toJson(findings), ruleCoverage, qnxCoverage },
+  );
   if (opts.json) {
-    console.log(JSON.stringify({ tool: 'guardian', command: 'verify', fixed: out.fixed.length, remaining: out.remaining.length, added: out.added.length, fixedFindings: out.fixed, remainingFindings: out.remaining, addedFindings: out.added }, null, 2));
+    console.log(JSON.stringify({ tool: 'guardian', command: 'verify', fixed: out.fixed.length, remaining: out.remaining.length, added: out.added.length, notVerifiable: out.notVerifiable.length, fixedFindings: out.fixed, remainingFindings: out.remaining, addedFindings: out.added, notVerifiableFindings: out.notVerifiable }, null, 2));
   } else {
     console.error(`Fixed: ${out.fixed.length}, remaining: ${out.remaining.length}, new: ${out.added.length}.`);
     for (const f of [...out.remaining, ...out.added]) console.error(`- [${f.severity}] ${f.ruleId || 'rule'} ${f.file}:${f.line} — ${f.title}`);
+    console.error(`Not verifiable: ${out.notVerifiable.length}.`);
+    for (const f of out.notVerifiable) console.error(`- ${f.file}:${f.line} — ${f.title}`);
   }
-  process.exit(out.remaining.length || out.added.length ? 2 : 0);
+  process.exit(out.remaining.length || out.added.length || out.notVerifiable.length ? 2 : 0);
 }
 
 const ALLOWED_TARGETS = new Set(['gcc_ntox86_64', 'gcc_ntox86_64_cxx', 'gcc_ntox86_64_gpp', 'gcc_ntoaarch64le', 'gcc_ntoaarch64le_cxx', 'gcc_ntoaarch64le_gpp']);

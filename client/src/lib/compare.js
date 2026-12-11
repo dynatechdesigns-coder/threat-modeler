@@ -25,13 +25,18 @@ const hasRuleId = (f) => typeof f?.ruleId === 'string' && f.ruleId.trim() !== ''
 /** Forward slashes everywhere, so the same file matches on any OS. */
 const normFile = (file) => String(file || '').replace(/\\/g, '/');
 
+const qnxKey = (finding) => {
+  const evidence = finding.qnxEvidence;
+  return evidence && JSON.stringify([normFile(finding.file), normFile(evidence.policyFile), normFile(evidence.mappingFile), evidence.processType]);
+};
+
 /**
  * Exact-match key: rule identity when known, legacy display key otherwise.
  * Findings with a nonempty ruleId use ruleId + normalized file path;
  * findings without one keep the legacy category + title + file key.
  */
 const keyOf = (f) => (hasRuleId(f)
-  ? `rule:${f.ruleId.trim()}|${normFile(f.file)}`
+  ? `rule:${f.ruleId.trim()}|${qnxKey(f) || normFile(f.file)}`
   : `legacy:${f.category || ''}|${f.title || ''}|${f.file || ''}`);
 
 /** Legacy fallback key for mixed old/new reports: category|title|file. */
@@ -134,11 +139,17 @@ export function compareVerifiedScans(older, newer) {
 
   const result = compareScans(older, newer);
   const covered = new Set((newer.ruleCoverage || []).map(normFile));
+  const previouslyCovered = Array.isArray(older.ruleCoverage) ? new Set(older.ruleCoverage.map(normFile)) : null;
+  const coveredQnx = new Set(newer.qnxCoverage || []);
   const fixed = [];
   const notVerifiable = [];
   for (const finding of result.fixed) {
     const isStaticRule = finding.source === 'rule' || (!finding.source && hasRuleId(finding));
-    const group = isStaticRule && covered.has(normFile(finding.file)) ? fixed : notVerifiable;
+    const evidenceKey = qnxKey(finding);
+    const file = normFile(finding.file);
+    const sourceCovered = covered.has(file) && (!previouslyCovered || previouslyCovered.has(file));
+    const evidenceCovered = !evidenceKey || coveredQnx.has(evidenceKey);
+    const group = isStaticRule && sourceCovered && evidenceCovered ? fixed : notVerifiable;
     group.push(finding);
   }
   return { ...result, fixed, notVerifiable };

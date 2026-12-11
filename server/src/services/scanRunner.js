@@ -27,6 +27,7 @@ export async function startScan(report, opts = {}) {
   report.error = undefined;
   report.findings = [];
   report.ruleCoverage = undefined;
+  report.qnxCoverage = undefined;
   report.aiSummary = undefined;
   report.logs = [];
   await report.save();
@@ -86,6 +87,7 @@ export async function executeScan(reportId, { onComplete } = {}) {
           riskScore: calcRiskScore(summary),
           ...(result.aiSummary ? { aiSummary: result.aiSummary } : {}),
           ...(result.ruleCoverage ? { ruleCoverage: result.ruleCoverage } : {}),
+          ...(result.qnxCoverage ? { qnxCoverage: result.qnxCoverage } : {}),
           status: 'completed',
           completedAt: new Date(),
         },

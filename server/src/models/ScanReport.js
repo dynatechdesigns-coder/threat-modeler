@@ -25,6 +25,10 @@ const findingSchema = new mongoose.Schema(
     recommendation: { type: String, default: '' },
     snippet: { type: String, default: '' },
     source: { type: String, enum: ['rule', 'ai', 'osv'] },
+    qnxEvidence: {
+      type: new mongoose.Schema({ policyFile: String, policyLine: Number, mappingFile: String, processType: String, confidence: String }, { _id: false }),
+      default: undefined,
+    },
   },
   { _id: true }
 );
@@ -58,6 +62,7 @@ const scanReportSchema = new mongoose.Schema(
     files: [fileSchema],
     findings: [findingSchema],
     ruleCoverage: { type: [String], default: undefined }, // source paths eligible for static-rule verification
+    qnxCoverage: { type: [String], default: undefined },
     summary: {
       critical: { type: Number, default: 0 },
       high: { type: Number, default: 0 },

@@ -7,6 +7,8 @@ import { loadSources } from '../src/services/scanner/agent/fileLoader.js';
 import { runStaticRules } from '../src/services/scanner/agent/staticRules.js';
 import { compareScans, compareVerifiedScans } from '../src/services/compare.js';
 import { createAgentScanner } from '../src/services/scanner/agent/index.js';
+import { ScanReport } from '../src/models/ScanReport.js';
+import { publicReport } from '../src/services/share.js';
 
 const serverDir = path.dirname(fileURLToPath(import.meta.url));
 const actionDir = path.join(serverDir, '..', '..', 'action');
@@ -122,4 +124,100 @@ test('web verification does not infer fix coverage from legacy reports, AI, OSV 
   assert.deepEqual(verification.notVerifiable.map((f) => f.source), ['ai', 'osv']);
   assert.equal(compareVerifiedScans(baseline, { ...rescan, ruleCoverage: undefined }).notVerifiable.length, 3);
   assert.equal(compareVerifiedScans(baseline, { ...rescan, status: 'failed' }), null);
+});
+
+const CORRELATION_ID = 'qnx-policy-io-broader-than-request';
+const correlationFiles = (version) => ['guardian-qnx.json', 'src/driver.c', 'policy/driver.secpol']
+  .map((name) => [name, readFixture(`qnx-correlation/${version}/${name}`)]);
+const correlations = (report) => report.findings.filter((finding) => finding.ruleId === CORRELATION_ID);
+
+test('web reports carry the declared type and evidence from both source and policy', async () => {
+  const before = await webScan(correlationFiles('before'));
+  const [finding] = correlations(before);
+  assert.equal(finding.file, 'src/driver.c');
+  assert.equal(finding.line, 4);
+  assert.deepEqual(finding.qnxEvidence, { policyFile: 'policy/driver.secpol', policyLine: 5, mappingFile: 'guardian-qnx.json', processType: 'sensor_t', confidence: 'high' });
+  const stored = new ScanReport({ ...before, name: 'QNX fixture report' });
+  for (const report of [stored.toJSON(), publicReport(stored)]) {
+    const exported = report.findings.find((item) => item.qnxEvidence);
+    assert.equal(exported.file, finding.file);
+    assert.equal(exported.line, finding.line);
+    assert.deepEqual(exported.qnxEvidence, finding.qnxEvidence);
+  }
+  const after = await webScan(correlationFiles('after'));
+  assert.deepEqual(correlations(after), []);
+  assert.deepEqual(compareVerifiedScans(before, after).fixed, [finding]);
+});
+
+test('web correlation declines missing, ambiguous, unrelated or unsupported policy evidence', async (t) => {
+  const [mapping, source, policy] = correlationFiles('before');
+  const baseline = await webScan([mapping, source, policy]);
+  for (const [label, entries] of [
+    ['no mapping', [source, policy]],
+    ['missing policy', [mapping, source]],
+    ['duplicate source path', [mapping, source, source, policy]],
+    ['equivalent path spelling', [mapping, source, ['src/./driver.c', source[1]], policy]],
+    ['duplicate policy path', [mapping, source, policy, policy]],
+    ['duplicate project map', [mapping, mapping, source, policy]],
+    ['unrelated policy at mapped path', [mapping, source, [policy[0], readFixture('qnx-correlation/unrelated/policy/driver.secpol')]]],
+    ['policy in a different project with same basename', [mapping, source, [`elsewhere/${policy[0]}`, policy[1]]]],
+    ['relative path cannot escape the project map directory', [[`project/${mapping[0]}`, mapping[1].replace(policy[0], `../${policy[0]}`)], [`project/${source[0]}`, source[1]], policy]],
+    ['duplicate binding', [[mapping[0], JSON.stringify({ bindings: Array(2).fill(JSON.parse(mapping[1]).bindings[0]) })], source, policy]],
+    ['ambiguous grant', [mapping, source, [policy[0], `${policy[1]}\nallow sensor_t self:ability { io:0 };`]]],
+    ['commented-out grant', [mapping, source, [policy[0], policy[1].replace('io:0-1', '# io:0-1')]]],
+  ]) {
+    await t.test(label, async () => {
+      const rescan = await webScan(entries);
+      assert.deepEqual(correlations(rescan), []);
+      const compared = compareVerifiedScans(baseline, rescan);
+      assert.deepEqual(compared.fixed, []);
+      assert.deepEqual(correlations({ findings: compared.notVerifiable }), correlations(baseline));
+    });
+  }
+});
+
+// Minimal stored ZIP for exercising archive boundaries without an OS zip tool.
+function storedZip(entries) {
+  const local = [];
+  const directory = [];
+  let offset = 0;
+  for (const [path, content] of entries) {
+    const name = Buffer.from(path);
+    const bytes = Buffer.from(content);
+    let crc = 0xffffffff;
+    for (const byte of bytes) {
+      crc ^= byte;
+      for (let bit = 0; bit < 8; bit++) crc = (crc >>> 1) ^ (crc & 1 ? 0xedb88320 : 0);
+    }
+    const header = Buffer.alloc(30);
+    header.writeUInt32LE(0x04034b50);
+    header.writeUInt16LE(20, 4);
+    header.writeUInt32LE(~crc >>> 0, 14);
+    header.writeUInt32LE(bytes.length, 18);
+    header.writeUInt32LE(bytes.length, 22);
+    header.writeUInt16LE(name.length, 26);
+    const central = Buffer.alloc(46);
+    central.writeUInt32LE(0x02014b50);
+    central.writeUInt16LE(20, 4);
+    header.copy(central, 6, 4, 30);
+    central.writeUInt32LE(offset, 42);
+    directory.push(central, name);
+    local.push(header, name, bytes);
+    offset += header.length + name.length + bytes.length;
+  }
+  const end = Buffer.alloc(22);
+  end.writeUInt32LE(0x06054b50);
+  end.writeUInt16LE(entries.length, 8);
+  end.writeUInt16LE(entries.length, 10);
+  end.writeUInt32LE(Buffer.concat(directory).length, 12);
+  end.writeUInt32LE(offset, 16);
+  return Buffer.concat([...local, ...directory, end]);
+}
+
+test('ZIP ingestion preserves full paths and never joins evidence across archive boundaries', async () => {
+  const [mapping, source, policy] = correlationFiles('before');
+  const complete = await webScan([['project.zip', storedZip([mapping, source, policy, ['helpers/driver.c', source[1]]])]]);
+  assert.deepEqual(correlations(complete).map((finding) => finding.file), ['src/driver.c']);
+  const split = await webScan([['project.zip', storedZip([mapping, source])], ['separate.zip', storedZip([policy])]]);
+  assert.deepEqual(correlations(split), []);
 });

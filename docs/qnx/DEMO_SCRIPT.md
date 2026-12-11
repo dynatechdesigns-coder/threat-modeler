@@ -49,3 +49,22 @@ verification yet."
 - No AI key: run Quick — deterministic, no network needed.
 - Backup: open the previously completed baseline and verification reports
   and walk the Compare page statically.
+
+## Optional cross-file I/O policy demo
+
+From `server/`, run these commands with a writable location for the baseline:
+
+```powershell
+node bin/guardian.mjs scan ..\action\qnx-correlation\before --save-baseline .\io-baseline.json
+node bin/guardian.mjs verify ..\action\qnx-correlation\after --baseline .\io-baseline.json
+```
+
+The baseline points to `src/driver.c:4` and `policy/driver.secpol:5` under
+type `sensor_t`. The corrected policy narrows the grant to `io:0`. Verify
+reports **1 fixed, 1 remaining, 0 new, 0 not verifiable** and exits `2` because
+the existing I/O-request review flag remains. For the web demo, upload the
+contents of each directory as its own ZIP with the same internal paths and
+use Quick Scan followed by Verify Fix. The supplied mapping establishes a
+declared relationship for static review. Both sample policies compiled on
+the Windows QNX SDP 8.0 host. Target application remains unverified. See
+[VALIDATION.md](VALIDATION.md).

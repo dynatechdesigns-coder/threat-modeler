@@ -7,11 +7,12 @@ const IGNORED_DIRS = new Set([
 
 const CODE_EXTENSIONS = new Set([
   'js', 'jsx', 'mjs', 'cjs', 'ts', 'tsx', 'vue', 'svelte', 'py', 'php', 'rb', 'go', 'java', 'kt', 'cs',
-  'rs', 'swift', 'c', 'cpp', 'h', 'hpp', 'sh', 'bash', 'sql', 'yml', 'yaml', 'toml', 'ini', 'conf',
+  'rs', 'swift', 'c', 'cc', 'cpp', 'cxx', 'h', 'hpp', 'sh', 'bash', 'sql', 'yml', 'yaml', 'toml', 'ini', 'conf',
   'xml', 'html', 'tf', 'gradle', 'properties', 'ejs', 'hbs', 'secpol',
 ]);
 const SPECIAL_FILES = new Set(['dockerfile', '.npmrc', '.htaccess']);
 const MANIFESTS = new Set(['package.json', 'package-lock.json']);
+export const QNX_MAPPING_NAME = 'guardian-qnx.json';
 
 export const TEST_PATH = /(^|\/)(?:tests?|__tests__|spec|e2e|fixtures?)\/|\.(?:test|spec)\.[a-z]+$/i;
 
@@ -50,11 +51,13 @@ export function isEnvFile(path) {
 export async function loadSources({ files, readFile, log = () => {}, includeTests = false }) {
   const sources = [];
   const manifests = [];
+  const qnxMappings = [];
   const stats = { scanned: 0, ignored: 0, tooLarge: 0, unreadable: 0, tests: 0 };
   const pending = [];
   const seenPaths = new Set();
   const ambiguousPaths = new Set();
-  const normalizePath = (name) => String(name).replace(/\\/g, '/').replace(/^(\.\/|\/)+/, '');
+  const normalizePath = (name) => String(name).replace(/\\/g, '/').split('/')
+    .filter((part) => part && part !== '.').join('/');
   const trackPath = (name) => {
     const normalized = normalizePath(name);
     if (seenPaths.has(normalized)) ambiguousPaths.add(normalized);
@@ -67,7 +70,7 @@ export async function loadSources({ files, readFile, log = () => {}, includeTest
   let minDepth = Infinity;
   let totalFilesConsidered = 0;
 
-  const consider = (rawPath, buf) => {
+  const consider = (rawPath, buf, group) => {
     const p = trackPath(rawPath);
     const parts = p.split('/');
 
@@ -101,7 +104,8 @@ export async function loadSources({ files, readFile, log = () => {}, includeTest
     const ext = extOf(p);
     if (ext) rawExtensionsFound.add(ext.toLowerCase());
 
-    const scannable = CODE_EXTENSIONS.has(ext) || SPECIAL_FILES.has(base) || base.startsWith('dockerfile') || base.endsWith('.dockerfile') || isEnvFile(p);
+    const mapping = base === QNX_MAPPING_NAME;
+    const scannable = mapping || CODE_EXTENSIONS.has(ext) || SPECIAL_FILES.has(base) || base.startsWith('dockerfile') || base.endsWith('.dockerfile') || isEnvFile(p);
     
     if (!scannable || base.endsWith('.min.js')) {
       stats.ignored += 1;
@@ -112,7 +116,7 @@ export async function loadSources({ files, readFile, log = () => {}, includeTest
       return;
     }
     
-    if (buf.length > 4096) {
+    if (!mapping && buf.length > 4096) {
       let lines = 1;
       for (let i = 0; i < buf.length; i++) if (buf[i] === 10) lines++;
       if (buf.length / lines > 150) {
@@ -124,7 +128,7 @@ export async function loadSources({ files, readFile, log = () => {}, includeTest
       stats.ignored += 1; 
       return;
     }
-    pending.push({ path: p, ext, buf });
+    pending.push({ path: p, ext, buf, group, mapping });
   };
 
   for (const file of files) {
@@ -140,30 +144,32 @@ export async function loadSources({ files, readFile, log = () => {}, includeTest
 
     if (/\.zip$/i.test(file.originalName)) {
       try {
+        const group = Symbol('archive');
         const { entries, skipped } = readZip(buf);
         for (const entry of skipped) trackPath(entry.name);
         log(`Extracted ${entries.length} file(s) from ${file.originalName}`);
         stats.tooLarge += skipped.filter((s) => /large/.test(s.reason)).length;
         if (skipped.length) log(`[WARN] Skipped ${skipped.length} entr${skipped.length === 1 ? 'y' : 'ies'} in ${file.originalName} (${skipped[0].reason})`);
-        for (const entry of entries) consider(entry.path, entry.buffer);
+        for (const entry of entries) consider(entry.path, entry.buffer, group);
       } catch (err) {
         log(`[ERROR] ${file.originalName}: ${err.message}`);
       }
     } else {
-      consider(file.originalName, buf);
+      consider(file.originalName, buf, file.sourceGroup);
     }
   }
 
   let totalBytes = 0;
   let capped = false;
   for (const f of pending.sort(byPriority)) {
-    if (sources.length >= LIMITS.maxFiles || totalBytes + f.buf.length > LIMITS.maxTotalBytes) {
+    if (sources.length + qnxMappings.length >= LIMITS.maxFiles || totalBytes + f.buf.length > LIMITS.maxTotalBytes) {
       capped = true;
       continue;
     }
     totalBytes += f.buf.length;
     const content = f.buf.toString('utf8');
-    sources.push({ path: f.path, ext: f.ext, content, lines: content.split(/\r?\n/) });
+    if (f.mapping) qnxMappings.push({ path: f.path, content, group: f.group });
+    else sources.push({ path: f.path, ext: f.ext, content, lines: content.split(/\r?\n/), group: f.group });
   }
 
   if (capped) log('[WARN] Scan size limit reached, the less important files were not analyzed');
@@ -192,5 +198,5 @@ export async function loadSources({ files, readFile, log = () => {}, includeTest
     }
   }
 
-  return { sources, manifests, stats, smartError, ambiguousPaths };
+  return { sources, manifests, qnxMappings, stats, smartError, ambiguousPaths };
 }

@@ -36,6 +36,13 @@ export function publicReport(report) {
       recommendation: f.recommendation,
       snippet: f.snippet,
       source: f.source,
+      ...(f.qnxEvidence ? { qnxEvidence: {
+        policyFile: f.qnxEvidence.policyFile,
+        policyLine: f.qnxEvidence.policyLine,
+        mappingFile: f.qnxEvidence.mappingFile,
+        processType: f.qnxEvidence.processType,
+        confidence: f.qnxEvidence.confidence,
+      } } : {}),
     })),
   };
 }
