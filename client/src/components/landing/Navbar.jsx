@@ -8,6 +8,7 @@ import { selectToken } from '../../features/auth/authSlice.js';
 const LINKS = [
   { href: '#how-it-works', label: 'How it works' },
   { href: '#features', label: 'Features' },
+  { href: '#guardian-cli', label: 'Guardian CLI' },
   { href: '#pricing', label: 'Pricing' },
 ];
 
@@ -38,7 +39,7 @@ export default function Navbar() {
           <span className="text-lg font-semibold text-white">Dynatech Guardian</span>
         </a>
 
-        <nav className="hidden items-center gap-8 md:flex">
+        <nav className="hidden items-center gap-4 md:flex lg:gap-8">
           {LINKS.map((l) => (
             <a key={l.href} href={l.href} className="text-sm text-slate-400 transition hover:text-white">
               {l.label}
