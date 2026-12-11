@@ -6,8 +6,9 @@
    - qnx-threadctl-io-priv (CWE-250): _NTO_TCTL_IO_PRIV needs ability level 1.
    - qnx-interrupt-attach (CWE-250): ISR needs I/O privileges plus
      PROCMGR_AID_INTERRUPT. Static-analysis fixture: scanned, not executed. */
-static int isr_handler(void *area, int id) {
-    return 0;
+static const struct sigevent *isr_handler(void *area, int id) {
+    (void)area; (void)id;
+    return NULL;
 }
 
 int driver_init(void) {

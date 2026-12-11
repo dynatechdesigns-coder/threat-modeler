@@ -4,6 +4,9 @@
   "private": true,
   "type": "module",
   "main": "src/server.js",
+  "bin": {
+    "guardian": "./bin/guardian.mjs"
+  },
   "engines": {
     "node": ">=18.11"
   },

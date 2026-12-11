@@ -42,6 +42,24 @@ Both objects are dynamically-linked QNX Neutrino x86-64 binaries. The
 generated binaries are **build artifacts, not submission content**: they are
 excluded from Git (see `.gitignore`) and only the `.c` fixtures are tracked.
 
+## Windows host CLI validation (2026-12-11)
+
+Guardian's local CLI cross-compiled `action/guardian-test.c` on Windows with
+QNX SDP 8.0. Run from the repository's `server/` directory in PowerShell with
+the paths below adjusted for the local SDK installation.
+
+```powershell
+$qnxSdkRoot = 'C:\Users\user\qnx800'
+$env:QNX_HOST = Join-Path $qnxSdkRoot 'host\win64\x86_64'
+$env:QNX_TARGET = Join-Path $qnxSdkRoot 'target\qnx'
+$env:Path = "$env:QNX_HOST\usr\bin;$env:Path"
+node bin/guardian.mjs sdk --compile ..\action\guardian-test.c --target gcc_ntox86_64
+```
+
+The CLI reported `qcc exit code: 0` for `gcc_ntox86_64` and removed the
+temporary output. The binary was never executed. The CLI detected
+`secpolcompile.exe` on `PATH`. Policy compilation remains unverified.
+
 ## Limitations
 
 - Compile-only: no QNX target boot, no QEMU execution, no on-target test run.
