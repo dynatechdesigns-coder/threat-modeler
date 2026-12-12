@@ -3,26 +3,31 @@ import { Check, ChevronDown, Copy, Download, Github, Terminal } from 'lucide-rea
 import { Reveal } from './motion.jsx';
 
 const RELEASE_BASE = 'https://github.com/dynatechdesigns-coder/threat-modeler/releases';
-const TAG = 'guardian-qnx-v1.0.0';
-const ARCHIVE = 'dynatech-guardian-cli-1.0.0.tgz';
-const GUIDE = 'https://github.com/dynatechdesigns-coder/threat-modeler/blob/28e1867/docs/qnx/CLI.md';
+const TAG = 'guardian-cli-v1.1.0';
+const ARCHIVE = 'dynatech-guardian-cli-1.1.0.tgz';
+const GUIDE = 'https://github.com/dynatechdesigns-coder/threat-modeler/blob/main/docs/qnx/CLI.md';
 const QUICK_START = [
-  { label: 'Install the downloaded package', command: `npm install -g ./${ARCHIVE}` },
-  { label: 'Scan a QNX project', command: 'guardian scan ./my-project' },
-  { label: 'Audit security policy files', command: 'guardian policy-check ./policy' },
+  { label: 'Install the downloaded package', command: `npm install -g --offline ./${ARCHIVE}` },
+  { label: 'Scan any project', command: 'guardian scan ./my-project' },
+  { label: 'Open the offline workspace', command: 'guardian chat' },
 ];
 
 const REFERENCE_COMMANDS = [
+  { label: 'Audit security policy files', command: 'guardian policy-check ./policy' },
+  { label: 'List supported languages', command: 'guardian languages' },
   { label: 'Save a baseline', command: 'guardian scan ./before --save-baseline baseline.json' },
   { label: 'Verify the rescan', command: 'guardian verify ./after --baseline baseline.json' },
-  { label: 'Check for QNX SDK tools', command: 'guardian sdk' },
 ];
 
 const BENEFITS = [
-  'Local scans, no source uploads',
-  'QNX C/C++ and policy checks',
-  'Source-to-policy correlation',
-  'Baseline verification for CI',
+  'Multi-language static scans',
+  'QNX source and policy checks',
+  'Offline workspace, plain-English commands',
+  'Professional terminal output',
+  'Remediation and baseline verification',
+  'Windows and Linux support',
+  'Zero external npm dependencies',
+  'Local-only, no account or API key',
 ];
 
 function Command({ label, command }) {
@@ -71,10 +76,13 @@ export default function GuardianCli() {
       <div className="mx-auto mt-7 grid max-w-6xl items-center gap-6 lg:grid-cols-2 lg:gap-8">
         <Reveal className="min-w-0">
           <p className="max-w-md text-base leading-relaxed text-slate-400">
-            Review QNX source and security policies from your workstation or CI.
+            Static review for JavaScript, Python, PHP, IaC, and QNX source and policies — from your workstation or CI, fully offline.
+          </p>
+          <p className="mt-2 max-w-md text-sm leading-relaxed text-slate-500">
+            The built-in workspace interprets a fixed set of plain-English commands locally. It is not generative AI and makes no network calls.
           </p>
 
-          <ul className="mt-4 grid gap-x-4 gap-y-2 text-sm text-slate-300 sm:grid-cols-2 lg:grid-cols-1">
+          <ul className="mt-4 grid gap-x-4 gap-y-2 text-sm text-slate-300 sm:grid-cols-2">
             {BENEFITS.map((benefit) => (
               <li key={benefit} className="flex items-start gap-2">
                 <Check className="mt-0.5 h-4 w-4 shrink-0 text-cyan-400" aria-hidden="true" />
@@ -84,8 +92,8 @@ export default function GuardianCli() {
           </ul>
 
           <p className="mt-4 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-slate-400">
-            <span className="font-mono font-semibold text-cyan-300">v1.0.0</span>
-            <span>37.9 kB</span>
+            <span className="font-mono font-semibold text-cyan-300">v1.1.0</span>
+            <span>52.1 KiB</span>
             <span>Windows and Linux</span>
           </p>
 
@@ -129,11 +137,11 @@ export default function GuardianCli() {
           <div className="min-w-0 space-y-4">
             <div>
               <h3 className="font-semibold text-white">Installation and compatibility</h3>
-              <p className="mt-1">Run the install command from the download folder with Node.js and npm. Installation was tested on Windows and Linux. The package has zero declared external npm dependencies. If PowerShell blocks the npm-generated script, use <code className="font-mono text-slate-200">guardian.cmd</code>.</p>
+              <p className="mt-1">Run the install command from the download folder with Node.js 18.11 or later, then confirm with <code className="font-mono text-slate-200">guardian --version</code>. Installation was tested on Windows and Linux. The package declares zero external npm dependencies. If PowerShell blocks the npm-generated script, use <code className="font-mono text-slate-200">guardian.cmd</code>.</p>
             </div>
             <div>
               <h3 className="font-semibold text-white">Source and policy review</h3>
-              <p className="mt-1">Scan local files, folders, or ZIP archives without an account. Use <code className="font-mono text-slate-200">guardian-qnx.json</code> to map supported privilege requests to their policy declarations. Keep relative paths consistent across baseline and rescan.</p>
+              <p className="mt-1">Scan local files, folders, or ZIP archives without an account or API key — nothing leaves your machine. Run <code className="font-mono text-slate-200">guardian languages</code> for the supported checks, and use <code className="font-mono text-slate-200">guardian chat</code> for the offline workspace: a fixed command interpreter with no shell action and no generative AI. Keep relative paths consistent across baseline and rescan.</p>
             </div>
             <div>
               <h3 className="font-semibold text-white">CI exit codes</h3>
@@ -148,7 +156,7 @@ export default function GuardianCli() {
             <ol className="divide-y divide-slate-800 rounded-lg border border-slate-800 bg-slate-950/80">
               {REFERENCE_COMMANDS.map((entry) => <Command key={entry.command} {...entry} />)}
             </ol>
-            <p className="mt-3">The optional SDK check detects host tools such as <code className="font-mono text-slate-200">qcc</code> and <code className="font-mono text-slate-200">secpolcompile</code>. Opt-in compilation uses <code className="font-mono text-slate-200">qcc</code>. Findings are static review flags. Target execution and policy enforcement remain unverified.</p>
+            <p className="mt-3"><code className="font-mono text-slate-200">guardian sdk</code> detects host tools such as <code className="font-mono text-slate-200">qcc</code> and <code className="font-mono text-slate-200">secpolcompile</code>. Opt-in compilation uses <code className="font-mono text-slate-200">qcc</code>. Findings are static review flags. Target execution and policy enforcement remain unverified.</p>
             <a href={GUIDE} className="mt-2 inline-block text-cyan-300 underline underline-offset-4 hover:text-cyan-200">Read the full CLI guide on GitHub</a>
           </div>
         </div>
