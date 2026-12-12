@@ -221,3 +221,24 @@ test('ZIP ingestion preserves full paths and never joins evidence across archive
   const split = await webScan([['project.zip', storedZip([mapping, source])], ['separate.zip', storedZip([policy])]]);
   assert.deepEqual(correlations(split), []);
 });
+
+test('ZIP intake distinguishes excluded archive entries from skipped candidate files', async () => {
+  const zip = storedZip([
+    ['src/driver.c', 'int main(void) { return 0; }\n'],
+    ['README.md', 'not a source input'],
+    ['node_modules/ignored.js', 'const n = 1;'],
+    ['too-large-for-zip.js', Buffer.alloc(2 * 1024 * 1024 + 1, 32)],
+    ['too-large-for-analysis.js', Buffer.alloc(310 * 1024, 32)],
+    ['driver.test.js', 'const n = 1;'],
+    ['binary.js', Buffer.alloc(10)],
+  ]);
+  const logs = [];
+  const loaded = await loadSources({
+    files: [{ originalName: 'project.zip', key: 'zip' }],
+    readFile: async () => zip,
+    log: (message) => logs.push(message),
+  });
+  assert.deepEqual(loaded.sources.map((source) => source.path), ['src/driver.c']);
+  assert.deepEqual(loaded.intake, { excludedEntries: 3, skippedFiles: 3 });
+  assert.match(logs.join('\n'), /Excluded 1 archive entry in project\.zip/);
+});

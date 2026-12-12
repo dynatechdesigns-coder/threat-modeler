@@ -1,0 +1,4 @@
+# Corrected sample: pinned base image, non-root user.
+FROM ubuntu:22.04
+USER nobody
+RUN echo hello

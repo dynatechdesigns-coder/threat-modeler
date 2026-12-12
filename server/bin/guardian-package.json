@@ -1,0 +1,13 @@
+{
+  "name": "dynatech-guardian-cli",
+  "version": "1.1.0",
+  "description": "Offline DynaTech Guardian static security CLI",
+  "type": "module",
+  "bin": {
+    "guardian": "./bin/guardian.mjs"
+  },
+  "engines": {
+    "node": ">=18.11"
+  },
+  "files": ["bin/", "src/"]
+}

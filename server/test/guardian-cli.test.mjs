@@ -59,7 +59,9 @@ test('verify compares a fixed re-scan against a saved baseline', async (t) => {
   fs.copyFileSync(path.join(actionDir, 'guardian-privilege-fixed.c'), fixed);
   const v = await run(['verify', fixed, '--baseline', baseline]);
   assert.equal(v.code, 0);
-  assert.match(v.stderr, /Fixed: 2, remaining: 0, new: 0/);
+  assert.match(v.stderr, /Fixed +2/);
+  assert.match(v.stderr, /Remaining +0/);
+  assert.match(v.stderr, /New +0/);
 });
 
 test('verify rejects inputs that yield no scannable sources', async (t) => {
@@ -111,7 +113,7 @@ test('verify compares a scannable fixed fixture alongside unsupported and skippe
   assert.equal(v.code, 0);
   const { fixed: fixedCount, remaining, added } = JSON.parse(v.stdout);
   assert.deepEqual({ fixed: fixedCount, remaining, added }, { fixed: 2, remaining: 0, added: 0 });
-  assert.match(v.stderr, /skipped 1 file/);
+  assert.match(v.stderr, /Files skipped during analysis: 1/);
 });
 
 test('CLI correlates full project paths and treats missing policy evidence as not verifiable', async (t) => {
@@ -169,7 +171,7 @@ test('verify fails when issues remain', async (t) => {
   await run(['scan', path.join(actionDir, 'guardian-ability.c'), '--save-baseline', baseline]);
   const v = await run(['verify', path.join(actionDir, 'guardian-ability.c'), '--baseline', baseline]);
   assert.equal(v.code, 2);
-  assert.match(v.stderr, /remaining: 1/);
+  assert.match(v.stderr, /Remaining +1/);
 });
 
 test('scan handles directories, multiple paths, and spaces in names', async (t) => {
@@ -214,7 +216,7 @@ test('oversized files are skipped with a warning, not scanned', async (t) => {
   fs.writeFileSync(big, `/* ${'x'.repeat(400 * 1024)} */\n`);
   const r = await run(['scan', big]);
   assert.equal(r.code, 1);
-  assert.match(r.stderr, /skipped 1 file/);
+  assert.match(r.stderr, /Files skipped during analysis: 1/);
 });
 
 test('JSON output parses cleanly with diagnostics on stderr', async () => {

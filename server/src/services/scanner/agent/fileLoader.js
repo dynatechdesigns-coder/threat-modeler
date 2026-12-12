@@ -48,17 +48,23 @@ export function isEnvFile(path) {
   return (base === '.env' || base.startsWith('.env.')) && !/\.(example|sample|template|dist)$/.test(base);
 }
 
-export async function loadSources({ files, readFile, log = () => {}, includeTests = false }) {
+export async function loadSources({ files, readFile, log = () => {}, includeTests = false, maxPendingBytes = Infinity, maxPaths = Infinity }) {
   const sources = [];
   const manifests = [];
   const qnxMappings = [];
   const stats = { scanned: 0, ignored: 0, tooLarge: 0, unreadable: 0, tests: 0 };
+  const intake = { excludedEntries: 0, skippedFiles: 0 };
   const pending = [];
+  let pendingBytes = 0;
   const seenPaths = new Set();
   const ambiguousPaths = new Set();
+  let trackedPaths = 0;
   const normalizePath = (name) => String(name).replace(/\\/g, '/').split('/')
     .filter((part) => part && part !== '.').join('/');
   const trackPath = (name) => {
+    if (++trackedPaths > maxPaths || (maxPaths !== Infinity && name.length > 4096)) {
+      throw new Error('Scan input exceeds the path limit. Scan a smaller set of files with shorter paths.');
+    }
     const normalized = normalizePath(name);
     if (seenPaths.has(normalized)) ambiguousPaths.add(normalized);
     seenPaths.add(normalized);
@@ -82,10 +88,12 @@ export async function loadSources({ files, readFile, log = () => {}, includeTest
 
     if (!p || parts.includes('..')) {
       stats.unreadable += 1;
+      intake.excludedEntries++;
       return;
     }
     if (parts.slice(0, -1).some((d) => IGNORED_DIRS.has(d))) {
       stats.ignored += 1;
+      intake.excludedEntries++;
       return;
     }
 
@@ -93,11 +101,15 @@ export async function loadSources({ files, readFile, log = () => {}, includeTest
     
     if (!includeTests && TEST_PATH.test(p) && !isEnvFile(p) && !MANIFESTS.has(base)) {
       stats.tests += 1;
+      intake.skippedFiles++;
       return;
     }
 
     if (MANIFESTS.has(base)) {
-      if (buf.length <= LIMITS.maxManifestBytes) manifests.push({ path: p, content: buf.toString('utf8') });
+      if (buf.length <= LIMITS.maxManifestBytes) {
+        reserveBytes(buf.length);
+        manifests.push({ path: p, content: buf.toString('utf8') });
+      } else intake.skippedFiles++;
       return;
     }
 
@@ -109,10 +121,12 @@ export async function loadSources({ files, readFile, log = () => {}, includeTest
     
     if (!scannable || base.endsWith('.min.js')) {
       stats.ignored += 1;
+      intake.excludedEntries++;
       return;
     }
     if (buf.length > LIMITS.maxFileBytes) {
       stats.tooLarge += 1;
+      intake.skippedFiles++;
       return;
     }
     
@@ -121,15 +135,27 @@ export async function loadSources({ files, readFile, log = () => {}, includeTest
       for (let i = 0; i < buf.length; i++) if (buf[i] === 10) lines++;
       if (buf.length / lines > 150) {
         stats.ignored += 1;
+        intake.skippedFiles++;
         return;
       }
     }
     if (buf.subarray(0, 8000).includes(0)) {
       stats.ignored += 1; 
+      intake.skippedFiles++;
       return;
     }
-    pending.push({ path: p, ext, buf, group, mapping });
+    reserveBytes(buf.length);
+    // Stored ZIP entries can be views into the entire archive buffer. Keep
+    // only the candidate bytes when a caller requests a bounded intake.
+    pending.push({ path: p, ext, buf: group && maxPendingBytes !== Infinity ? Buffer.from(buf) : buf, group, mapping });
   };
+
+  function reserveBytes(size) {
+    pendingBytes += size;
+    if (pendingBytes > maxPendingBytes) {
+      throw new Error('Scan input exceeds the candidate memory limit. Scan a smaller set of files.');
+    }
+  }
 
   for (const file of files) {
     let buf;
@@ -137,22 +163,33 @@ export async function loadSources({ files, readFile, log = () => {}, includeTest
       buf = await readFile(file.key, file.storage);
     } catch (err) {
       stats.unreadable += 1;
+      intake.skippedFiles++;
       trackPath(file.originalName);
       log(`[WARN] Could not read ${file.originalName}: ${err.message}`);
       continue;
     }
 
     if (/\.zip$/i.test(file.originalName)) {
+      let archive;
       try {
+        archive = readZip(buf);
+      } catch (err) {
+        intake.skippedFiles++;
+        log(`[ERROR] ${file.originalName}: ${err.message}`);
+      }
+      if (archive) {
         const group = Symbol('archive');
-        const { entries, skipped } = readZip(buf);
+        const { entries, skipped } = archive;
         for (const entry of skipped) trackPath(entry.name);
         log(`Extracted ${entries.length} file(s) from ${file.originalName}`);
         stats.tooLarge += skipped.filter((s) => /large/.test(s.reason)).length;
-        if (skipped.length) log(`[WARN] Skipped ${skipped.length} entr${skipped.length === 1 ? 'y' : 'ies'} in ${file.originalName} (${skipped[0].reason})`);
+        const exclusions = skipped.filter(({ reason }) => !reason.startsWith('archive file limit reached'));
+        intake.excludedEntries += exclusions.length;
+        if (exclusions.length) log(`[WARN] Excluded ${exclusions.length} archive entr${exclusions.length === 1 ? 'y' : 'ies'} in ${file.originalName} (${exclusions[0].reason})`);
+        if (exclusions.length !== skipped.length || skipped.some(({ reason }) => reason.includes('remaining files skipped'))) {
+          log(`[WARN] Archive limit reached in ${file.originalName}. Unvisited entries are not counted.`);
+        }
         for (const entry of entries) consider(entry.path, entry.buffer, group);
-      } catch (err) {
-        log(`[ERROR] ${file.originalName}: ${err.message}`);
       }
     } else {
       consider(file.originalName, buf, file.sourceGroup);
@@ -164,6 +201,7 @@ export async function loadSources({ files, readFile, log = () => {}, includeTest
   for (const f of pending.sort(byPriority)) {
     if (sources.length + qnxMappings.length >= LIMITS.maxFiles || totalBytes + f.buf.length > LIMITS.maxTotalBytes) {
       capped = true;
+      intake.skippedFiles++;
       continue;
     }
     totalBytes += f.buf.length;
@@ -198,5 +236,5 @@ export async function loadSources({ files, readFile, log = () => {}, includeTest
     }
   }
 
-  return { sources, manifests, qnxMappings, stats, smartError, ambiguousPaths };
+  return { sources, manifests, qnxMappings, stats, intake, smartError, ambiguousPaths };
 }

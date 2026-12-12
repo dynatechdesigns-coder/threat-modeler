@@ -1,0 +1,10 @@
+name: ci
+on: [push]
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11bd71987651b25134c8a83db2226b8e84182c15
+      - run: echo "building ${{ github.sha }}"

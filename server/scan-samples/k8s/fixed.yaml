@@ -1,0 +1,11 @@
+# Corrected sample: pinned image, no privileges.
+apiVersion: v1
+kind: Pod
+metadata:
+  name: demo
+spec:
+  containers:
+    - name: app
+      image: nginx:1.27.0
+      securityContext:
+        privileged: false

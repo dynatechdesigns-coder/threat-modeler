@@ -79,9 +79,11 @@ const PHP_QUERY_VAR = /"[^"]*\$[A-Za-z_]\w*[^"]*"/;
 // ---------------------------------------------------------------------------
 // Secrets (also used to redact values before they appear in a report or leave the server)
 // ---------------------------------------------------------------------------
+const PRIVATE_KEY_BEGIN = /-----BEGIN (?:RSA |EC |DSA |OPENSSH |PGP )?PRIVATE KEY(?: BLOCK)?-----/;
+const PRIVATE_KEY_END = /-----END (?:RSA |EC |DSA |OPENSSH |PGP )?PRIVATE KEY(?: BLOCK)?-----/;
 export const SECRET_PATTERNS = [
   { id: 'aws-key', re: /AKIA[0-9A-Z]{16}/g, title: 'AWS access key ID in source' },
-  { id: 'private-key', re: /-----BEGIN (?:RSA |EC |DSA |OPENSSH |PGP )?PRIVATE KEY-----/g, title: 'Private key in source' },
+  { id: 'private-key', re: new RegExp(PRIVATE_KEY_BEGIN.source, 'g'), title: 'Private key in source' },
   { id: 'github-token', re: /gh[pousr]_[A-Za-z0-9]{36,}/g, title: 'GitHub token in source' },
   { id: 'slack-token', re: /xox[baprs]-[A-Za-z0-9-]{10,}/g, title: 'Slack token in source' },
   { id: 'stripe-live', re: /sk_live_[0-9a-zA-Z]{16,}/g, title: 'Stripe live secret key in source' },
@@ -89,8 +91,22 @@ export const SECRET_PATTERNS = [
   { id: 'ai-api-key', re: /sk-[A-Za-z0-9_-]{32,}/g, title: 'AI provider API key in source' },
 ];
 
-const GENERIC_SECRET =
-  /(?<!-)(?:api[_-]?key|secret|token|passw(?:or)?d|passwd|pwd|private[_-]?key|client[_-]?secret|auth[_-]?key)\w*["']?\s*[:=]\s*["']([^"'\s]{8,})["']/i;
+const GENERIC_SECRET_NAME = '(?:api[_-]?key|secret|token|passw(?:or)?d|passwd|pwd|private[_-]?key|client[_-]?secret|auth[_-]?key)';
+const ASSIGNED_SECRET_NAME = '(?:secret|signing[_-]?key|private[_-]?key|hmac|jwt[_-]?key|session[_-]?key|encryption[_-]?key|api[_-]?key|auth[_-]?key)';
+// A direct conditional arm followed by ':' is an expression, not a
+// credential property. A nested conditional can put a quoted arm after ':'.
+// Still allow '=' assignments and properties inside object literals.
+const NOT_CONDITIONAL_ARM = String.raw`(?!(?:(?<=[?:]\s*)["'][\w-]+["']|(?<=\?\s*)[\w$-]+)\s*:)`;
+const secretAssignment = (name, value) => String.raw`(?<![\w$'"\x60-])${NOT_CONDITIONAL_ARM}(?:(?<keyQuote>["'])[\w-]*${name}[\w-]*\k<keyQuote>\]?|[\w$-]*${name}[\w$-]*)\s*[:=]\s*(?<valueQuote>["'])(?<value>${value})\k<valueQuote>`;
+const GENERIC_SECRET = new RegExp(secretAssignment(GENERIC_SECRET_NAME, String.raw`[^"'\s]{8,}`), 'i');
+const SECRET_ASSIGN = new RegExp([
+  secretAssignment(ASSIGNED_SECRET_NAME, String.raw`[^"'\r\n]{6,}`),
+  String.raw`(?<inlineQuote>["'])[\w-]*${ASSIGNED_SECRET_NAME}[\w-]*\s*=\s*(?<inlineValue>[^"'\s]{6,})\k<inlineQuote>`,
+].join('|'), 'i');
+const secretValue = (groups) => groups.value ?? groups.inlineValue;
+const JS_SECRET_FALLBACK = /process\.env\.\w*(?:SECRET|KEY|TOKEN|PASSWORD)\w*\s*(?:\|\||\?\?)\s*["'](?<value>[^"']{3,})["']/;
+const PY_SECRET_FALLBACK = /os\.(?:environ\.get|getenv)\(\s*["'][^"']*(?:SECRET|KEY|TOKEN|PASSWORD)[^"']*["']\s*,\s*["'](?<value>[^"']{3,})["']\s*\)/;
+const HARDCODED_CRYPTO_KEY = /\bcreate(?:Hmac|Cipheriv|Decipheriv)\(\s*["'][^"']+["']\s*,\s*["'](?<value>[^"']{6,})["']/;
 const ENV_SECRET =
   /^\s*(?:export\s+)?[A-Z0-9_]*(?:SECRET|PASSWORD|PASSWD|TOKEN|API_?KEY|PRIVATE_?KEY|CREDENTIAL)[A-Z0-9_]*\s*=\s*["']?(?!\$\{|your|change|example|placeholder|xxx)[^\s"']{6,}/i;
 const PLACEHOLDER = /^(?:your|change|example|test|dummy|sample|placeholder|xxx+|\*+|<|\$\{|%\(|\{\{|process\.env|env\()|changeme|placeholder|example|your[_-]/i;
@@ -99,19 +115,43 @@ const maskPrefix = (v) => `${v.slice(0, 4)}…[REDACTED]`;
 
 /** Masks anything that looks like a secret. Always applied before snippets are stored or code is sent to an AI. */
 export function redactLine(line, { env = false } = {}) {
-  let out = line;
+  const keyMarker = PRIVATE_KEY_BEGIN.exec(line);
+  let out = keyMarker ? line.slice(0, keyMarker.index) + '[REDACTED PRIVATE KEY]' : line;
   for (const p of SECRET_PATTERNS) out = out.replace(new RegExp(p.re.source, 'g'), (m) => maskPrefix(m));
-  out = out.replace(new RegExp(GENERIC_SECRET.source, 'gi'), (m, v) => m.replace(v, '[REDACTED]'));
-  if (env) out = out.replace(/(=\s*["']?)([^\s"']{4,})/, (_m, a) => `${a}[REDACTED]`);
+  for (const pattern of [SECRET_ASSIGN, GENERIC_SECRET, JS_SECRET_FALLBACK, PY_SECRET_FALLBACK, HARDCODED_CRYPTO_KEY]) {
+    out = out.replace(new RegExp(pattern.source, pattern.flags + 'g'), (match, ...captures) => {
+      const value = secretValue(captures.at(-1));
+      const start = match.lastIndexOf(value);
+      return `${match.slice(0, start)}[REDACTED]${match.slice(start + value.length)}`;
+    });
+  }
+  if (env) out = out.replace(/^(\s*(?:export\s+)?[\w.-]+\s*=\s*).*$/, '$1[REDACTED]');
   return out;
 }
 
-export function snippetAround(lines, index, env = false) {
+function privateKeyRanges(lines) {
+  const ranges = [];
+  let start = null;
+  for (let index = 0; index < lines.length; index++) {
+    if (start === null && PRIVATE_KEY_BEGIN.test(lines[index])) start = index;
+    if (start !== null && PRIVATE_KEY_END.test(lines[index])) {
+      ranges.push([start, index]);
+      start = null;
+    }
+  }
+  if (start !== null) ranges.push([start, lines.length - 1]);
+  return ranges;
+}
+
+export function snippetAround(lines, index, env = false, keyRanges = privateKeyRanges(lines)) {
   const from = Math.max(0, index - 1);
   const to = Math.min(lines.length - 1, index + 1);
   const out = [];
   for (let i = from; i <= to; i++) {
-    out.push(`${i + 1}| ${redactLine(lines[i], { env }).trimEnd().slice(0, 200)}`);
+    const line = keyRanges.some(([start, end]) => start <= i && i <= end)
+      ? '[REDACTED PRIVATE KEY]'
+      : redactLine(lines[i], { env }).trimEnd().slice(0, 200);
+    out.push(`${i + 1}| ${line}`);
   }
   return out.join('\n');
 }
@@ -142,7 +182,7 @@ const RULES = [
     cwe: 'CWE-798',
     scope: 'env',
     re: ENV_SECRET,
-    description: 'A .env file with real-looking secrets is part of the code you uploaded. These files often end up in repositories and archives.',
+    description: 'A scanned .env file contains a credential-like value. These files can be included in repositories and archives.',
     recommendation: 'Keep .env files out of version control (.gitignore), rotate the exposed values, and ship a .env.example with placeholders instead.',
   },
   {
@@ -155,11 +195,11 @@ const RULES = [
     re: GENERIC_SECRET,
     // Skip placeholders and constants like TOKEN_KEY = 'tm_token' (a storage key name, not a credential)
     when: (line, _ctx, m) =>
-      !PLACEHOLDER.test(m[1]) &&
-      !/^\$/.test(m[1]) && // a PHP variable name, not a value
-      !/^0x[0-9a-f]{20,}$/i.test(m[1]) && // a public blockchain address
-      !/^[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+$/.test(m[1]) && // a constant or translation key like SHOW_PWD_TOOLTIP
-      !(/^[a-z]+(?:[_.:-][a-z]+)+$/.test(m[1]) && /\b[A-Z][A-Z0-9_]*(?:KEY|NAME|ID|HEADER|COOKIE)\b/.test(line)),
+      !PLACEHOLDER.test(m.groups.value) &&
+      !/^\$/.test(m.groups.value) && // a PHP variable name, not a value
+      !/^0x[0-9a-f]{20,}$/i.test(m.groups.value) && // a public blockchain address
+      !/^[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+$/.test(m.groups.value) && // a constant or translation key like SHOW_PWD_TOOLTIP
+      !(/^[a-z]+(?:[_.:-][a-z]+)+$/.test(m.groups.value) && /\b[A-Z][A-Z0-9_]*(?:KEY|NAME|ID|HEADER|COOKIE)\b/.test(line)),
     description: 'A password, key or token is written directly in the code as a string literal.',
     recommendation: 'Move the value to an environment variable or secrets manager and rotate it, since it may already be exposed.',
   },
@@ -170,9 +210,9 @@ const RULES = [
     category: 'Cryptography',
     cwe: 'CWE-798',
     exts: JS,
-    re: /process\.env\.\w*(?:SECRET|KEY|TOKEN|PASSWORD)\w*\s*(?:\|\||\?\?)\s*["'][^"']{3,}["']/,
+    re: JS_SECRET_FALLBACK,
     description: 'If the environment variable is missing, the app silently falls back to a known default secret, which attackers can guess or read from the code.',
-    recommendation: 'Fail at startup when the secret is missing instead of using a default. Generate at least 32 random bytes for production secrets.',
+    recommendation: 'Require the secret at startup. Provision it through the environment or a secret manager using the format required by its consumer.',
   },
   {
     id: 'secret-fallback-py',
@@ -181,9 +221,9 @@ const RULES = [
     category: 'Cryptography',
     cwe: 'CWE-798',
     exts: PY,
-    re: /os\.(?:environ\.get|getenv)\(\s*["'][^"']*(?:SECRET|KEY|TOKEN|PASSWORD)[^"']*["']\s*,\s*["'][^"']{3,}["']\s*\)/,
+    re: PY_SECRET_FALLBACK,
     description: 'A default secret is used when the environment variable is missing, so the secret is effectively public.',
-    recommendation: 'Raise an error at startup when the secret is not set, and generate strong random values for each environment.',
+    recommendation: 'Require the secret at startup and provision an appropriate value separately for each environment.',
   },
   {
     id: 'sql-injection',
@@ -589,7 +629,7 @@ const RULES = [
     category: 'Cryptography',
     cwe: 'CWE-798',
     exts: JS,
-    re: /\bcreate(?:Hmac|Cipheriv|Decipheriv)\(\s*["'][^"']+["']\s*,\s*["'][^"']{6,}["']/,
+    re: HARDCODED_CRYPTO_KEY,
     description: 'The key used to sign or encrypt data is written in the code. Anyone who can read the code can forge signatures or decrypt the data.',
     recommendation: 'Load the key from an environment variable or secrets manager, and rotate it since it has been exposed.',
   },
@@ -622,15 +662,17 @@ const RULES = [
     category: 'Secrets',
     cwe: 'CWE-798',
     skipTests: true,
-    re: /(?:secret|signing[_-]?key|private[_-]?key|hmac|jwt[_-]?key|session[_-]?key|encryption[_-]?key|api[_-]?key|auth[_-]?key)\w*["']?\]?\s*[:=]\s*["']([^"'\n]{6,})["']/i,
-    when: (_line, _ctx, m) =>
-      !PLACEHOLDER.test(m[1]) &&
-      !/^\$/.test(m[1]) &&
-      !/^[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+$/.test(m[1]) &&
-      !/^(?:https?:|\/|\.)/.test(m[1]) &&
-      (m[1].match(/ /g) || []).length <= 2,
-    description: 'A secret key is written directly in the code, so anyone who can read the code can sign sessions or tokens as your app.',
-    recommendation: 'Move the value to an environment variable or secrets manager, use a long random value, and rotate it since it has been exposed.',
+    re: SECRET_ASSIGN,
+    when: (_line, _ctx, match) => {
+      const value = secretValue(match.groups);
+      return !PLACEHOLDER.test(value) &&
+        !/^\$/.test(value) &&
+        !/^[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+$/.test(value) &&
+        !/^(?:https?:|\/|\.)/.test(value) &&
+        (value.match(/ /g) || []).length <= 2;
+    },
+    description: 'A quoted credential-like value appears directly in source code. Confirm what uses it and whether it is active.',
+    recommendation: 'Load deployed credentials from a secret manager or the environment. Replace or revoke active credentials exposed in source or history. For signing keys, follow the application key-rotation procedure.',
   },
   {
     id: 'eval-tainted',
@@ -782,6 +824,7 @@ export function runStaticRules(sources) {
 
   for (const src of sources) {
     const env = isEnvFile(src.path);
+    const keyRanges = privateKeyRanges(src.lines);
     const isTest = TEST_PATH.test(src.path);
     const counts = new Map();
     const seenSecretLines = new Set();
@@ -831,7 +874,7 @@ export function runStaticRules(sources) {
           line: i + 1,
           cwe: rule.cwe,
           recommendation: rule.recommendation,
-          snippet: snippetAround(src.lines, i, env),
+          snippet: snippetAround(src.lines, i, env, keyRanges),
           source: 'rule',
         });
       }

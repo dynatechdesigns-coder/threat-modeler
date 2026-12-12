@@ -1,0 +1,11 @@
+# Vulnerable sample: privileged pod with an unpinned image.
+apiVersion: v1
+kind: Pod
+metadata:
+  name: demo
+spec:
+  containers:
+    - name: app
+      image: nginx
+      securityContext:
+        privileged: true
