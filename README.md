@@ -9,7 +9,6 @@ Built for the Firebase #BuildHybridAI 2026 Hackathon.
 - **Live Application:** [dynatech-threatmodeler.vercel.app](https://dynatech-threatmodeler.vercel.app)
 - **1-Minute Cinematic Demo:** [Watch on YouTube](https://youtu.be/maKUyWnDgCI)
 - **GitHub Repository:** [dynatechdesigns-coder/threat-modeler](https://github.com/dynatechdesigns-coder/threat-modeler)
-- **Devpost Submission:** Firebase #BuildHybridAI *(TODO: paste your Devpost project URL)*
 
 ## The Problem
 
