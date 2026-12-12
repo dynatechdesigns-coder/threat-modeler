@@ -38,10 +38,10 @@ the main demo."
 
 ## 2:30–3:00 — Honest close
 
-Say: "Nine QNX checks with 60+ regression tests (5 C rules + 4 policy
-checks), Quick/Deep modes, verified QNX SDP 8.0 cross-compilation of both
-C fixtures — and the limit: static analysis only, no on-target runtime
-verification yet."
+Say: "Nine QNX detector rules with 60+ regression tests (5 C rules +
+4 policy checks), plus one source-policy correlation check — Quick/Deep
+modes, verified QNX SDP 8.0 cross-compilation of both C fixtures — and
+the limit: static analysis only, no on-target runtime verification yet."
 
 ## If something fails live
 

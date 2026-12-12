@@ -4,6 +4,9 @@ A static security scanning tool for C/C++ code targeting QNX 8.0 (Neutrino).
 Upload C sources, get QNX-specific findings with remediation guidance, fix the
 code, and verify the fix with a baseline comparison.
 
+For the signed-in judge walkthrough and submission copy, see
+[Release and submission notes](RELEASE.md).
+
 **Scope honesty:** Guardian reads uploaded code as text and scans it with
 deterministic rules (plus optional dependency and AI review). QNX SDP 8.0
 **cross-compilation** of the bundled fixtures is verified (see
@@ -42,6 +45,9 @@ verified.** Findings are review flags, not confirmed exploits.
   matches findings by `ruleId` and file path. A missing finding is marked fixed
   only when the later scan recorded static-rule coverage for that path.
   Findings without that evidence appear as **Not verifiable**.
+- **Source and policy correlation** — an explicit `guardian-qnx.json` map
+  links a supported I/O request to its policy type. Reports show both source
+  locations when the declared grant is broader than the observed call.
 - **Local CLI** — `server/bin/guardian.mjs` (`scan`, `policy-check`, `verify`,
   opt-in `sdk` validation) reuses the same engines locally with CI exit
   codes. See [CLI.md](CLI.md).
@@ -130,11 +136,16 @@ No database or network needed for these suites.
 
 ## Limitations
 
-- 5 QNX C/C++ rules plus 4 security-policy checks (documented subset only);
+- 5 QNX C/C++ rules plus 4 security-policy checks (documented subset only),
+  plus 1 source-policy correlation check driven by an explicit
+  `guardian-qnx.json` map;
   no generic unsafe-C rules (`strcpy`, `sprintf`, …), and no claim to cover
   the full QNX policy language.
-- No QNX SDK or QEMU integration; no on-target execution (see
-  [VALIDATION.md](VALIDATION.md)).
+- Host-side compilation only: the CLI offers an opt-in `guardian sdk`
+  check that locates the installed SDP 8.0 toolchain and can invoke `qcc`
+  on request — binaries are built, never executed. There is no QEMU or
+  on-target execution, and `.secpol` compilation is deliberately never
+  automated (see [VALIDATION.md](VALIDATION.md)).
 - Deep AI review needs an API key and a permitting plan; otherwise the scan
   still completes with rules + dependency results.
 - GitHub/demo/CI scan paths always use backend defaults (Deep), not the UI

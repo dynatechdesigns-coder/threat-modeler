@@ -1,4 +1,10 @@
-# Threat Modeler GitHub Action
+# Threat Modeler GitHub Action — LEGACY
+
+> Legacy: these instructions target the original Threat Modeler backend
+> (`threat-modeler-bz87.onrender.com`) and predate the Dynatech Guardian
+> QNX track. Do not use them for QNX judging; follow
+> [docs/qnx/CODELAB.md](../docs/qnx/CODELAB.md) and
+> [docs/qnx/CLI.md](../docs/qnx/CLI.md) instead. Retained for history only.
 
 Scans your project on every push and pull request. The build fails when a change adds a **new** critical or high
 problem, compared with your main branch. Problems that were already there do not block anyone.

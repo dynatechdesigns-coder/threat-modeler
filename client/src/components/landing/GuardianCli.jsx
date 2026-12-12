@@ -5,7 +5,7 @@ import { Reveal } from './motion.jsx';
 const RELEASE_BASE = 'https://github.com/dynatechdesigns-coder/threat-modeler/releases';
 const TAG = 'guardian-cli-v1.1.0';
 const ARCHIVE = 'dynatech-guardian-cli-1.1.0.tgz';
-const GUIDE = 'https://github.com/dynatechdesigns-coder/threat-modeler/blob/main/docs/qnx/CLI.md';
+const GUIDE = 'https://github.com/dynatechdesigns-coder/threat-modeler/blob/guardian-cli-v1.1.0/docs/qnx/CLI.md';
 const QUICK_START = [
   { label: 'Install the downloaded package', command: `npm install -g --offline ./${ARCHIVE}` },
   { label: 'Scan any project', command: 'guardian scan ./my-project' },
